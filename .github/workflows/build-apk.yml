@@ -34,11 +34,11 @@ jobs:
           java-version: 17
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Install terser & Python Pillow for hardening/icons
         run: |
-          npm install --no-save terser
+          npm install --legacy-peer-deps --no-save terser
           python3 -m pip install --quiet Pillow
 
       - name: Run syntax, perft, and unit tests
