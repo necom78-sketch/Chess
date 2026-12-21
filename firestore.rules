@@ -1,0 +1,325 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Reusable Hardened Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidRoomCode(code) {
+      return code is string && code.size() >= 3 && code.size() <= 16 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+    function isValidUidStr(s, allowEmpty) {
+      return s is string && s.size() <= 128 && (allowEmpty ? s.matches('^[a-zA-Z0-9_\\-]*$') : (s.size() >= 1 && s.matches('^[a-zA-Z0-9_\\-]+$')));
+    }
+    function myColor(r) {
+      return r.whiteUid == request.auth.uid ? 'w' : (r.blackUid == request.auth.uid ? 'b' : '');
+    }
+    function roomDoc(roomCode) {
+      return get(/databases/$(database)/documents/rooms/$(roomCode)).data;
+    }
+    function isRoomMember(roomCode) {
+      return exists(/databases/$(database)/documents/rooms/$(roomCode))
+        && request.auth.uid in roomDoc(roomCode).memberUids;
+    }
+    function isRoomColorMatch(roomCode, color) {
+      let r = roomDoc(roomCode);
+      return (color == 'w' && r.whiteUid == request.auth.uid)
+        || (color == 'b' && r.blackUid == request.auth.uid);
+    }
+
+    // ---- Validation Blueprints (Anti-Update-Gap) ----
+    function isValidRoom(d) {
+      return d.keys().hasAll([
+          'v', 'status', 'roomName', 'createdAt', 'updatedAt', 'lastMoveAt',
+          'hostUid', 'whiteUid', 'blackUid', 'whiteName', 'blackName', 'memberUids',
+          'clockOn', 'clockBase', 'clockInc', 'clockW', 'clockB',
+          'movesUci', 'moveCount', 'turn', 'drawBy', 'tbBy',
+          'resultType', 'resultWinner', 'resultReason', 'resetSeq'
+        ])
+        && d.keys().hasOnly([
+          'v', 'status', 'roomName', 'createdAt', 'updatedAt', 'lastMoveAt',
+          'hostUid', 'whiteUid', 'blackUid', 'whiteName', 'blackName', 'memberUids',
+          'clockOn', 'clockBase', 'clockInc', 'clockW', 'clockB',
+          'movesUci', 'moveCount', 'turn', 'drawBy', 'tbBy',
+          'resultType', 'resultWinner', 'resultReason', 'resetSeq'
+        ])
+        && d.v is int && d.v == 1
+        && d.status is string && d.status in ['waiting', 'playing', 'over']
+        && d.roomName is string && d.roomName.size() <= 30
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp
+        && d.lastMoveAt is timestamp
+        && isValidUidStr(d.hostUid, false)
+        && isValidUidStr(d.whiteUid, true)
+        && isValidUidStr(d.blackUid, true)
+        && d.whiteName is string && d.whiteName.size() <= 24
+        && d.blackName is string && d.blackName.size() <= 24
+        && d.memberUids is list
+        && d.memberUids.size() >= 1 && d.memberUids.size() <= 2
+        && isValidUidStr(d.memberUids[0], false)
+        && (d.memberUids.size() == 1 || (isValidUidStr(d.memberUids[1], false) && d.memberUids[1] != d.memberUids[0]))
+        && d.clockOn is bool
+        && d.clockBase is int && d.clockBase >= 0 && d.clockBase <= 120
+        && d.clockInc is int && d.clockInc >= 0 && d.clockInc <= 60
+        && d.clockW is int && d.clockW >= 0 && d.clockW <= 7200000
+        && d.clockB is int && d.clockB >= 0 && d.clockB <= 7200000
+        && d.movesUci is string && d.movesUci.size() <= 2200 && d.movesUci.matches('^[a-h1-8qrbn ]*$')
+        && d.moveCount is int && d.moveCount >= 0 && d.moveCount <= 400
+        && d.turn is string && d.turn in ['w', 'b']
+        && d.drawBy is string && d.drawBy in ['', 'w', 'b']
+        && d.tbBy is string && d.tbBy in ['', 'w', 'b']
+        && d.resultType is string && d.resultType in ['', 'mate', 'stalemate', 'timeout', 'resign', 'draw']
+        && d.resultWinner is string && d.resultWinner in ['', 'w', 'b']
+        && d.resultReason is string && d.resultReason in ['', 'r50', 'mat', 'rep', 'agree', 'conn']
+        && d.resetSeq is int && d.resetSeq >= 0 && d.resetSeq <= 500;
+    }
+
+    function isValidMessage(d) {
+      return d.keys().hasAll(['senderUid', 'senderName', 'color', 'text', 'createdAt'])
+        && d.keys().hasOnly(['senderUid', 'senderName', 'color', 'text', 'createdAt'])
+        && isValidUidStr(d.senderUid, false)
+        && d.senderName is string && d.senderName.size() >= 1 && d.senderName.size() <= 24
+        && d.color is string && d.color in ['w', 'b']
+        && d.text is string && d.text.size() >= 1 && d.text.size() <= 140
+        && d.createdAt is timestamp;
+    }
+
+    // ---- Room Action Predicates ----
+    function immutableRoomBase() {
+      return incoming().v == existing().v
+        && incoming().hostUid == existing().hostUid
+        && incoming().roomName == existing().roomName
+        && incoming().createdAt == existing().createdAt
+        && incoming().clockOn == existing().clockOn
+        && incoming().clockBase == existing().clockBase
+        && incoming().clockInc == existing().clockInc
+        && incoming().updatedAt == request.time;
+    }
+
+    function isJoinAction() {
+      let fillW = existing().whiteUid == '' && incoming().whiteUid == request.auth.uid
+        && incoming().whiteName.size() >= 1
+        && incoming().blackUid == existing().blackUid && incoming().blackName == existing().blackName;
+      let fillB = existing().blackUid == '' && incoming().blackUid == request.auth.uid
+        && incoming().blackName.size() >= 1
+        && incoming().whiteUid == existing().whiteUid && incoming().whiteName == existing().whiteName;
+      return existing().status == 'waiting'
+        && incoming().status == 'playing'
+        && !(request.auth.uid in existing().memberUids)
+        && existing().memberUids.size() == 1
+        && incoming().memberUids.size() == 2
+        && request.auth.uid in incoming().memberUids
+        && existing().hostUid in incoming().memberUids
+        && incoming().clockW == existing().clockW
+        && incoming().clockB == existing().clockB
+        && (fillW || fillB)
+        && incoming().lastMoveAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'whiteUid', 'blackUid', 'whiteName', 'blackName',
+          'memberUids', 'clockW', 'clockB', 'lastMoveAt', 'updatedAt'
+        ]);
+    }
+
+    function isMoveAction() {
+      let mover = existing().turn;
+      let turnOk = (mover == 'w' && existing().whiteUid == request.auth.uid && incoming().turn == 'b')
+        || (mover == 'b' && existing().blackUid == request.auth.uid && incoming().turn == 'w');
+      let ongoingOk = incoming().status == 'playing'
+        && incoming().resultType == ''
+        && incoming().resultWinner == ''
+        && incoming().resultReason == '';
+      let moveEndOk = incoming().status == 'over' && (
+          (incoming().resultType == 'mate' && incoming().resultWinner == mover && incoming().resultReason == '')
+          || (incoming().resultType == 'stalemate' && incoming().resultWinner == '' && incoming().resultReason == '')
+          || (incoming().resultType == 'draw' && incoming().resultWinner == '' && incoming().resultReason in ['r50', 'mat', 'rep'])
+        );
+      return existing().status == 'playing'
+        && request.auth.uid in existing().memberUids
+        && turnOk
+        && (ongoingOk || moveEndOk)
+        && incoming().moveCount == existing().moveCount + 1
+        && incoming().lastMoveAt == request.time
+        && incoming().drawBy == ''
+        && incoming().tbBy == ''
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'movesUci', 'moveCount', 'turn', 'clockW', 'clockB',
+          'lastMoveAt', 'updatedAt', 'drawBy', 'tbBy',
+          'status', 'resultType', 'resultWinner', 'resultReason'
+        ]);
+    }
+
+    function isDrawAction() {
+      let mc = myColor(existing());
+      return existing().status == 'playing'
+        && request.auth.uid in existing().memberUids
+        && mc != ''
+        && ((existing().drawBy == '' && incoming().drawBy == mc)
+          || (existing().drawBy != '' && incoming().drawBy == ''))
+        && incoming().diff(existing()).affectedKeys().hasOnly(['drawBy', 'updatedAt']);
+    }
+
+    function isTbAction() {
+      let mc = myColor(existing());
+      return existing().status == 'playing'
+        && request.auth.uid in existing().memberUids
+        && mc != ''
+        && ((existing().tbBy == '' && incoming().tbBy == mc)
+          || (existing().tbBy != '' && incoming().tbBy == ''))
+        && incoming().diff(existing()).affectedKeys().hasOnly(['tbBy', 'updatedAt']);
+    }
+
+    function isTbAcceptAction() {
+      let mc = myColor(existing());
+      return existing().status == 'playing'
+        && request.auth.uid in existing().memberUids
+        && existing().tbBy != ''
+        && existing().tbBy != mc
+        && existing().moveCount >= 2
+        && incoming().moveCount == existing().moveCount - 2
+        && incoming().turn == existing().turn
+        && incoming().tbBy == ''
+        && incoming().drawBy == ''
+        && incoming().lastMoveAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'movesUci', 'moveCount', 'turn', 'clockW', 'clockB',
+          'lastMoveAt', 'tbBy', 'drawBy', 'updatedAt'
+        ]);
+    }
+
+    function isFinishAction() {
+      let mc = myColor(existing());
+      let resignOk = incoming().resultType == 'resign' && incoming().resultWinner != '' && incoming().resultWinner != mc;
+      let drawAgreeOk = incoming().resultType == 'draw' && incoming().resultReason == 'agree' && existing().drawBy != '' && existing().drawBy != mc;
+      let timeoutOk = incoming().resultType == 'timeout' && incoming().resultWinner in ['w', 'b'];
+      let drawRuleOk = incoming().resultType == 'draw' && incoming().resultReason in ['r50', 'mat', 'rep'];
+      return existing().status == 'playing'
+        && request.auth.uid in existing().memberUids
+        && mc != ''
+        && incoming().status == 'over'
+        && incoming().drawBy == ''
+        && incoming().tbBy == ''
+        && (resignOk || drawAgreeOk || timeoutOk || drawRuleOk)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'resultType', 'resultWinner', 'resultReason',
+          'drawBy', 'tbBy', 'updatedAt'
+        ]);
+    }
+
+    function isRematchAction() {
+      return existing().status == 'over'
+        && request.auth.uid in existing().memberUids
+        && incoming().status == 'playing'
+        && incoming().whiteUid == existing().blackUid
+        && incoming().blackUid == existing().whiteUid
+        && incoming().whiteName == existing().blackName
+        && incoming().blackName == existing().whiteName
+        && incoming().movesUci == ''
+        && incoming().moveCount == 0
+        && incoming().turn == 'w'
+        && incoming().drawBy == ''
+        && incoming().tbBy == ''
+        && incoming().resultType == ''
+        && incoming().resultWinner == ''
+        && incoming().resultReason == ''
+        && incoming().resetSeq == existing().resetSeq + 1
+        && incoming().lastMoveAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'whiteUid', 'blackUid', 'whiteName', 'blackName',
+          'movesUci', 'moveCount', 'turn', 'clockW', 'clockB',
+          'drawBy', 'tbBy', 'resultType', 'resultWinner', 'resultReason',
+          'resetSeq', 'lastMoveAt', 'updatedAt'
+        ]);
+    }
+
+    // ---- /rooms/{roomCode} ----
+    match /rooms/{roomCode} {
+      allow get: if isVerified()
+        && isValidRoomCode(roomCode)
+        && (resource == null || existing().status == 'waiting' || request.auth.uid in existing().memberUids);
+
+      allow list: if isVerified()
+        && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isVerified()
+        && isValidRoomCode(roomCode)
+        && isValidRoom(incoming())
+        && incoming().hostUid == request.auth.uid
+        && incoming().status == 'waiting'
+        && incoming().moveCount == 0
+        && incoming().movesUci == ''
+        && incoming().turn == 'w'
+        && incoming().drawBy == ''
+        && incoming().tbBy == ''
+        && incoming().resultType == ''
+        && incoming().resultWinner == ''
+        && incoming().resultReason == ''
+        && incoming().resetSeq == 0
+        && incoming().clockW == incoming().clockBase * 60000
+        && incoming().clockB == incoming().clockBase * 60000
+        && incoming().memberUids.size() == 1
+        && incoming().memberUids[0] == request.auth.uid
+        && ((incoming().whiteUid == request.auth.uid && incoming().blackUid == '' && incoming().whiteName.size() >= 1)
+          || (incoming().blackUid == request.auth.uid && incoming().whiteUid == '' && incoming().blackName.size() >= 1))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastMoveAt == request.time;
+
+      allow update: if isVerified()
+        && isValidRoomCode(roomCode)
+        && isValidRoom(incoming())
+        && immutableRoomBase()
+        && (isJoinAction()
+          || isMoveAction()
+          || isDrawAction()
+          || isTbAction()
+          || isTbAcceptAction()
+          || isFinishAction()
+          || isRematchAction());
+
+      allow delete: if isVerified()
+        && isValidRoomCode(roomCode)
+        && ((existing().status == 'waiting' && existing().hostUid == request.auth.uid)
+          || (existing().status == 'over' && request.auth.uid in existing().memberUids));
+
+      // ---- Isolated Immutable Chat Subcollection ----
+      match /messages/{msgId} {
+        allow get: if isVerified()
+          && isValidRoomCode(roomCode)
+          && isValidId(msgId)
+          && isRoomMember(roomCode);
+
+        allow list: if isVerified()
+          && isRoomMember(roomCode);
+
+        allow create: if isVerified()
+          && isValidRoomCode(roomCode)
+          && isValidId(msgId)
+          && isValidMessage(incoming())
+          && isRoomMember(roomCode)
+          && incoming().senderUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && isRoomColorMatch(roomCode, incoming().color);
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

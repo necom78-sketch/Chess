@@ -1,0 +1,6 @@
+{
+  "name": "LightGUI Chess",
+  "description": "Chess with Mega Realistic 3D mode, offline AI, local and online play.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

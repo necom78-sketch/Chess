@@ -1,0 +1,67 @@
+{
+  "entities": {
+    "Room": {
+      "title": "Room",
+      "description": "Compact online chess match document engineered for minimal Firestore Enterprise Free-Tier read/write units.",
+      "type": "object",
+      "properties": {
+        "v": { "type": "number", "description": "Schema version (1)." },
+        "status": { "type": "string", "enum": ["waiting", "playing", "over"] },
+        "roomName": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "lastMoveAt": { "type": "string", "format": "date-time" },
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "whiteUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "blackUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "whiteName": { "type": "string", "maxLength": 24 },
+        "blackName": { "type": "string", "maxLength": 24 },
+        "memberUids": { "type": "array", "description": "Strictly 1 or 2 participant UIDs." },
+        "clockOn": { "type": "boolean" },
+        "clockBase": { "type": "number" },
+        "clockInc": { "type": "number" },
+        "clockW": { "type": "number" },
+        "clockB": { "type": "number" },
+        "movesUci": { "type": "string", "maxLength": 2200, "pattern": "^[a-h1-8qrbn ]*$" },
+        "moveCount": { "type": "number" },
+        "turn": { "type": "string", "enum": ["w", "b"] },
+        "drawBy": { "type": "string", "enum": ["", "w", "b"] },
+        "tbBy": { "type": "string", "enum": ["", "w", "b"] },
+        "resultType": { "type": "string", "enum": ["", "mate", "stalemate", "timeout", "resign", "draw"] },
+        "resultWinner": { "type": "string", "enum": ["", "w", "b"] },
+        "resultReason": { "type": "string", "enum": ["", "r50", "mat", "rep", "agree", "conn"] },
+        "resetSeq": { "type": "number" }
+      },
+      "required": [
+        "v", "status", "roomName", "createdAt", "updatedAt", "lastMoveAt",
+        "hostUid", "whiteUid", "blackUid", "whiteName", "blackName", "memberUids",
+        "clockOn", "clockBase", "clockInc", "clockW", "clockB",
+        "movesUci", "moveCount", "turn", "drawBy", "tbBy",
+        "resultType", "resultWinner", "resultReason", "resetSeq"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Isolated room chat message stored in a subcollection so chat never rewrites or expands the match document.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "color": { "type": "string", "enum": ["w", "b"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "color", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Compact single-document online chess room state (< 1 KiB for typical games)."
+    },
+    "/rooms/{roomCode}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Immutable per-message chat subcollection gated by parent room membership."
+    }
+  }
+}
