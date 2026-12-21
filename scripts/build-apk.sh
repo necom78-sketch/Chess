@@ -28,17 +28,26 @@ EOF
 
 # 4. Initialize Android project
 rm -rf android
-npx cap add android
+export CI=true
+./node_modules/.bin/cap add android
 
-# 5. Harden AndroidManifest.xml (portrait lock + disable adb backup)
+# 5. Harden AndroidManifest.xml (portrait lock + disable adb backup, handles multi-line tags)
 MANIFEST="android/app/src/main/AndroidManifest.xml"
-grep -q 'android:screenOrientation' "$MANIFEST" || \
-  sed -i 's/<activity /<activity android:screenOrientation="portrait" /' "$MANIFEST"
-if grep -q 'android:allowBackup=' "$MANIFEST"; then
-  sed -i 's/android:allowBackup="true"/android:allowBackup="false"/' "$MANIFEST"
-else
-  sed -i 's/<application /<application android:allowBackup="false" /' "$MANIFEST"
-fi
+export MANIFEST
+node - <<'NODE'
+const fs = require('fs');
+const p = process.env.MANIFEST;
+let xml = fs.readFileSync(p, 'utf8');
+if (!/android:screenOrientation\s*=/.test(xml)) {
+  xml = xml.replace(/<activity\b/, '<activity android:screenOrientation="portrait"');
+}
+if (/android:allowBackup\s*=/.test(xml)) {
+  xml = xml.replace(/android:allowBackup="true"/, 'android:allowBackup="false"');
+} else {
+  xml = xml.replace(/<application\b/, '<application android:allowBackup="false"');
+}
+fs.writeFileSync(p, xml, 'utf8');
+NODE
 
 # 6. Enable R8/ProGuard shrinking, optimization, obfuscation + release signing
 cat > android/app/proguard-rules.pro <<'EOF'
@@ -82,15 +91,14 @@ GRADLE="android/app/build.gradle"
 sed -i -E "s/versionCode [0-9]+/versionCode $N/" "$GRADLE"
 sed -i -E "s/versionName \"[^\"]*\"/versionName \"$VER_NAME\"/" "$GRADLE"
 
-export KS_PATH="$KEYSTORE_PATH" KS_PASS KEY_ALIAS KEY_PASS
+export KS_PATH="$KEYSTORE_PATH" KS_PASS KEY_ALIAS KEY_PASS GRADLE
 
-node -e "
+node - <<'NODE'
 const fs = require('fs');
-const gradlePath = process.argv[1];
+const gradlePath = process.env.GRADLE;
 let g = fs.readFileSync(gradlePath, 'utf8');
-// Remove default release minifyEnabled false so release block below applies cleanly
 g = g.replace(/minifyEnabled\s+false/g, 'minifyEnabled true');
-const signingBlock = \`
+const signingBlock = `
 android {
     signingConfigs {
         release {
@@ -110,9 +118,9 @@ android {
         }
     }
 }
-\`;
+`;
 fs.writeFileSync(gradlePath, g + signingBlock, 'utf8');
-" "$GRADLE"
+NODE
 
 # 7. Generate crisp Android adaptive + legacy launcher icons from public/assets/app_icon.png
 if [ -f public/assets/app_icon.png ]; then
@@ -146,7 +154,10 @@ PY
 fi
 
 # 8. Sync hardened dist/ & assemble signed release APK
-npx cap sync android
+./node_modules/.bin/cap sync android
+if [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+  yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+fi
 chmod +x android/gradlew
 (cd android && ./gradlew assembleRelease --no-daemon)
 

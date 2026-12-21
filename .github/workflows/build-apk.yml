@@ -39,7 +39,9 @@ jobs:
       - name: Install terser & Python Pillow for hardening/icons
         run: |
           npm install --legacy-peer-deps --no-save terser
-          python3 -m pip install --quiet Pillow
+          python3 -c "import PIL" 2>/dev/null || \
+            python3 -m pip install --quiet --break-system-packages Pillow || \
+            (sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-pil)
 
       - name: Run syntax, perft, and unit tests
         run: |
@@ -77,9 +79,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ github.event_name == 'push' && github.ref_name || (inputs.tag || 'v2') }}"
-          gh release delete "$TAG" --yes 2>/dev/null || true
+          gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes 2>/dev/null || true
           gh release create "$TAG" Chess.apk \
             --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
             --title "Chess $TAG" \
             --notes "Protected signed Release APK (minified/mangled JS, no source maps, R8/ProGuard enabled, WebView debugging disabled)."
 
