@@ -328,6 +328,17 @@ test('Round 15: calibrated natural-error AI levels, Impossible mode, lean Firest
   assert.ok(rulesSrc.includes('allow update, delete: if false;'), 'chat messages must be immutable');
 });
 
+test('Round 16: seamless 360-degree sky dome (no dark gap), wrapped clouds, spherical stars, pulsing check ring, and keyboard shortcuts', () => {
+  assert.ok(html.includes('new THREE.SphereGeometry(260,36,24,0,Math.PI,0,Math.PI)') && html.includes('skyGeo.scale(-1,1,1);'), 'sky hemispheres must use inverted full pole-to-pole FrontSide SphereGeometry with zero bottom gap');
+  assert.ok(html.includes('new THREE.CylinderGeometry(155,155,84,32,1,true,-Math.PI/2,Math.PI)'), 'drifting mist must use centered curved CylinderGeometry instead of flat rectangle');
+  assert.ok(html.includes('for(var ox=-w;ox<=w;ox+=w)'), 'cloud band texture must wrap seamlessly across horizontal edges');
+  assert.ok(html.includes('var azS=(srnd()-0.5)*Math.PI*0.92;') && html.includes('var elS=-0.58+srnd()*1.58;'), 'starfields must distribute spherically past the horizon');
+  assert.ok(!html.includes('makeMountainRidgeTex'), 'unused dead makeMountainRidgeTex helper should be removed');
+  assert.ok(html.includes('hlInst.chk.material.opacity=0.62+0.34*'), '3D king-in-check ring must pulse subtly');
+  assert.ok(html.includes("e.key==='r'||e.key==='R'") && html.includes("(e.ctrlKey||e.metaKey)&&(e.key==='z'||e.key==='Z')"), 'R camera reset and Ctrl+Z undo shortcuts must exist');
+  assert.ok(!html.includes('pow((y-0.34)'), 'sky shader must avoid negative-base GLSL pow() calls');
+});
+
 
 
 

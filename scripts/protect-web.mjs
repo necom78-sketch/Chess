@@ -85,8 +85,8 @@ if (startIdx < 0 || endIdx <= startIdx) {
 }
 
 let protectedCode = res.code
-  .replace(new RegExp(`globalThis\\.${START_SENTINEL}=1[,;]?`), '/*__ENGINE_START__*/')
-  .replace(new RegExp(`globalThis\\.${END_SENTINEL}=1[,;]?`), '/*__ENGINE_END__*/');
+  .replace(new RegExp(`([,;])?globalThis\\.${START_SENTINEL}=1([,;])?`), (_, pre) => (pre === ';' ? ';' : '') + '/*__ENGINE_START__*/')
+  .replace(new RegExp(`([,;])?globalThis\\.${END_SENTINEL}=1([,;])?`), ';/*__ENGINE_END__*/');
 
 // Verify resulting script and extracted worker engine both parse cleanly
 new Function(protectedCode);
@@ -108,13 +108,9 @@ new Function(extractedEngine + '\n' + driverProbe);
 const newBytes = Buffer.byteLength(protectedCode, 'utf8');
 console.log(`Protected gameScript: ${origBytes} -> ${newBytes} bytes (${((1 - newBytes / origBytes) * 100).toFixed(1)}% smaller)`);
 
-// Splice minified script safely using function replacer (avoids $ replacement pitfalls)
-html = html.replace(scriptRe, (_, open, _body, close) => open + protectedCode + close);
-
-// Strip HTML comments (outside script tags)
+// Strip HTML comments and minify inline CSS BEFORE splicing protectedCode back in
+// so comment regexes can never touch JS string literals inside gameScript.
 html = html.replace(/<!--(?!\[if)[\s\S]*?-->/g, '');
-
-// Minify bundled inline CSS whitespace safely
 html = html.replace(/(<style>)([\s\S]*?)(<\/style>)/g, (_, open, css, close) => {
   const minCss = css
     .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -124,6 +120,9 @@ html = html.replace(/(<style>)([\s\S]*?)(<\/style>)/g, (_, open, css, close) => 
     .trim();
   return open + minCss + close;
 });
+
+// Splice minified script safely using function replacer (avoids $ replacement pitfalls)
+html = html.replace(scriptRe, (_, open, _body, close) => open + protectedCode + close);
 
 // Remove sourceMappingURL comments if any exist in dist/assets/*.js
 const assetsDir = path.join(distDir, 'assets');

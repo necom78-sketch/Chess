@@ -82,19 +82,22 @@ GRADLE="android/app/build.gradle"
 sed -i -E "s/versionCode [0-9]+/versionCode $N/" "$GRADLE"
 sed -i -E "s/versionName \"[^\"]*\"/versionName \"$VER_NAME\"/" "$GRADLE"
 
+export KS_PATH="$KEYSTORE_PATH" KS_PASS KEY_ALIAS KEY_PASS
+
 node -e "
 const fs = require('fs');
-let g = fs.readFileSync('$GRADLE', 'utf8');
+const gradlePath = process.argv[1];
+let g = fs.readFileSync(gradlePath, 'utf8');
 // Remove default release minifyEnabled false so release block below applies cleanly
 g = g.replace(/minifyEnabled\s+false/g, 'minifyEnabled true');
 const signingBlock = \`
 android {
     signingConfigs {
         release {
-            storeFile file('${KEYSTORE_PATH}')
-            storePassword '${KS_PASS}'
-            keyAlias '${KEY_ALIAS}'
-            keyPassword '${KEY_PASS}'
+            storeFile file(System.getenv('KS_PATH'))
+            storePassword System.getenv('KS_PASS')
+            keyAlias System.getenv('KEY_ALIAS')
+            keyPassword System.getenv('KEY_PASS')
         }
     }
     buildTypes {
@@ -108,8 +111,8 @@ android {
     }
 }
 \`;
-fs.writeFileSync('$GRADLE', g + signingBlock, 'utf8');
-"
+fs.writeFileSync(gradlePath, g + signingBlock, 'utf8');
+" "$GRADLE"
 
 # 7. Generate crisp Android adaptive + legacy launcher icons from public/assets/app_icon.png
 if [ -f public/assets/app_icon.png ]; then

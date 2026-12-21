@@ -1840,7 +1840,7 @@ $('btnLocalJoin').onclick=async()=>{if(O.busy)return;O.busy=true;if(O.roomRef||O
 
 $('localDlgCopy').onclick=()=>{if(copyText($('localDlgCode').value))toast(L('copied'));else $('localDlgCode').select()};
 $('localDlgClose').onclick=()=>{$('localConnDlg').classList.add('hidden');$('localDlgApply').disabled=false;localDlgPhase=null};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('dlg').classList.contains('hidden')){closeConfirmDlg(false);return}if(!$('settingsDlg').classList.contains('hidden')){$('settingsDlg').classList.add('hidden');return}if(!$('pgnSheet').classList.contains('hidden')){$('pgnSheet').classList.add('hidden');return}if(!$('localConnDlg').classList.contains('hidden')){$('localConnDlg').classList.add('hidden');$('localDlgApply').disabled=false;localDlgPhase=null;return}}if(G.screen!=='game')return;const tag=e.target&&e.target.tagName;if(tag==='INPUT'||tag==='TEXTAREA')return;if(e.key==='ArrowLeft'){setView((G.viewIndex??G.history.length)-1);e.preventDefault()}else if(e.key==='ArrowRight'){setView((G.viewIndex??G.history.length)+1);e.preventDefault()}else if(e.key==='Home'&&G.history.length){setView(0);e.preventDefault()}else if(e.key==='End'&&G.history.length){setView(null);e.preventDefault()}else if((e.key==='f'||e.key==='F')&&!e.ctrlKey&&!e.metaKey){$('btnFlip').click();e.preventDefault()}else if((e.key==='m'||e.key==='M')&&!e.ctrlKey&&!e.metaKey){toggleSheet();e.preventDefault()}else if((e.key==='a'||e.key==='A')&&!e.ctrlKey&&!e.metaKey&&G.over&&G.history.length>=2){hideBanner();openAnalysis();e.preventDefault()}else if(e.key==='Escape'){if(G.pendingPromo)closePromo();else if(G.selected>=0||G.preSel>=0||G.premove){G.selected=-1;G.legalTargets=[];clearPremove();render()}else if($('movesSheet').classList.contains('show')||$('chatSheet').classList.contains('show')||$('analysisSheet').classList.contains('show')){closeSheet();closeChat();closeAnalysis()}else if(document.body.classList.contains('fs-game')){setGameFullscreen(false)}else{closeSheet();closeChat();closeAnalysis()}}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('dlg').classList.contains('hidden')){closeConfirmDlg(false);return}if(!$('settingsDlg').classList.contains('hidden')){$('settingsDlg').classList.add('hidden');return}if(!$('pgnSheet').classList.contains('hidden')){$('pgnSheet').classList.add('hidden');return}if(!$('localConnDlg').classList.contains('hidden')){$('localConnDlg').classList.add('hidden');$('localDlgApply').disabled=false;localDlgPhase=null;return}}if(G.screen!=='game')return;const tag=e.target&&e.target.tagName;if(tag==='INPUT'||tag==='TEXTAREA')return;if((e.ctrlKey||e.metaKey)&&(e.key==='z'||e.key==='Z')&&(G.mode==='computer'||G.mode==='two')&&!G.over&&G.history.length){undo();e.preventDefault();return}if(e.key==='ArrowLeft'){setView((G.viewIndex??G.history.length)-1);e.preventDefault()}else if(e.key==='ArrowRight'){setView((G.viewIndex??G.history.length)+1);e.preventDefault()}else if(e.key==='Home'&&G.history.length){setView(0);e.preventDefault()}else if(e.key==='End'&&G.history.length){setView(null);e.preventDefault()}else if((e.key==='f'||e.key==='F')&&!e.ctrlKey&&!e.metaKey){$('btnFlip').click();e.preventDefault()}else if((e.key==='r'||e.key==='R')&&!e.ctrlKey&&!e.metaKey&&typeof TD!=='undefined'&&TD&&TD.on&&TD.resetCam){TD.resetCam();e.preventDefault()}else if((e.key==='m'||e.key==='M')&&!e.ctrlKey&&!e.metaKey){toggleSheet();e.preventDefault()}else if((e.key==='a'||e.key==='A')&&!e.ctrlKey&&!e.metaKey&&G.over&&G.history.length>=2){hideBanner();openAnalysis();e.preventDefault()}else if(e.key==='Escape'){if(G.pendingPromo)closePromo();else if(G.selected>=0||G.preSel>=0||G.premove){G.selected=-1;G.legalTargets=[];clearPremove();render()}else if($('movesSheet').classList.contains('show')||$('chatSheet').classList.contains('show')||$('analysisSheet').classList.contains('show')){closeSheet();closeChat();closeAnalysis()}else if(document.body.classList.contains('fs-game')){setGameFullscreen(false)}else{closeSheet();closeChat();closeAnalysis()}}});
 
 // ---- settings modal + custom time & difficulty ----
 $('btnSettings').onclick=()=>{$('settingsDlg').classList.remove('hidden');snd('click')}; $('btnSettingsGame').onclick=()=>{$('settingsDlg').classList.remove('hidden');snd('click')};
@@ -2776,61 +2776,55 @@ function makeMidnightBackdropMat(withAurora){
    'for(int i=0;i<4;i++){v+=a*noise(p);p=r*p*2.02;a*=0.5;}return v;}',
    'void main(){',
    'vec2 uv=vUv;float y=uv.y;',
-   // Rich deep cosmic royal-indigo sky matching luminous galaxy palette (NO mountains!)
-   'vec3 zenith=vec3(0.008,0.015,0.105);',
-   'vec3 midSky=uAurora>0.5?vec3(0.018,0.042,0.235):vec3(0.024,0.022,0.195);',
-   'vec3 horiz=uAurora>0.5?vec3(0.068,0.115,0.395):vec3(0.112,0.048,0.285);',
-   'vec3 col=mix(horiz,midSky,smoothstep(0.16,0.46,y));',
-   'col=mix(col,zenith,smoothstep(0.42,0.82,y));',
-   // Dramatic sweeping diagonal Milky Way nebula across the visible window (u:0.22..0.78, v:0.21..0.56)
-   'vec2 p=vec2((uv.x-0.5)*2.2,(uv.y-0.37)*2.6);',
-   'float diag=p.y-(uAurora>0.5?-0.42:0.35)*p.x+0.12;',
-   'float nebCore=exp(-diag*diag*4.8);',
-   'float nebWide=exp(-diag*diag*1.7);',
-   'float n1=fbm(p*2.1+vec2(uAurora*1.4,uTime*0.008));',
-   'float n2=fbm(p*3.8-vec2(n1*1.1,-uTime*0.011));',
-   'float n3=fbm(p*6.2+vec2(uAurora*2.7,-n2*0.8));',
-   // Vibrant sapphire/electric-cyan + orchid-magenta/violet + luminous white-blue stardust clouds
-   'vec3 cCyan=vec3(0.08,0.48,1.00);',
-   'vec3 cRoyal=vec3(0.10,0.16,0.82);',
-   'vec3 cMag=vec3(0.86,0.16,0.76);',
-   'vec3 cViol=vec3(0.44,0.12,0.84);',
+   // Seamless full-sphere royal-indigo twilight from nadir (y=0) through glowing horizon (y~0.44) to zenith (y=1)
+   'vec3 nadir=vec3(0.002,0.004,0.022);',
+   'vec3 lowGlow=uAurora>0.5?vec3(0.006,0.012,0.056):vec3(0.010,0.006,0.048);',
+   'vec3 horiz=uAurora>0.5?vec3(0.012,0.026,0.098):vec3(0.022,0.010,0.078);',
+   'vec3 midSky=uAurora>0.5?vec3(0.004,0.010,0.058):vec3(0.007,0.005,0.048);',
+   'vec3 zenith=vec3(0.001,0.003,0.024);',
+   'vec3 col=mix(nadir,lowGlow,smoothstep(0.04,0.30,y));',
+   'col=mix(col,horiz,smoothstep(0.28,0.44,y));',
+   'col=mix(col,midSky,smoothstep(0.45,0.64,y));',
+   'col=mix(col,zenith,smoothstep(0.62,0.92,y));',
+   // Edge blend near phi=0/pi so North and South hemispheres meet seamlessly behind the side walls
+   'float sideFade=smoothstep(0.0,0.12,uv.x)*smoothstep(1.0,0.88,uv.x);',
+   // Sweeping diagonal Milky Way nebula spanning the full window sightline and lower twilight
+   'vec2 p=vec2((uv.x-0.5)*3.4,(uv.y-0.49)*3.8);',
+   'float diag=p.y-(uAurora>0.5?-0.38:0.32)*p.x+0.04;',
+   'float nebCore=exp(-diag*diag*4.6);',
+   'float nebWide=exp(-diag*diag*1.45);',
+   'float n1=fbm(p*2.0+vec2(uAurora*1.4,uTime*0.008));',
+   'float n2=fbm(p*3.6-vec2(n1*1.1,-uTime*0.011));',
+   'vec3 cCyan=vec3(0.06,0.46,0.98);',
+   'vec3 cRoyal=vec3(0.09,0.14,0.78);',
+   'vec3 cMag=vec3(0.84,0.14,0.76);',
+   'vec3 cViol=vec3(0.44,0.12,0.86);',
    'vec3 cCore=vec3(0.76,0.88,1.00);',
    'vec3 nCol=mix(cRoyal,cCyan,smoothstep(0.34,0.78,n1));',
-   'nCol=mix(nCol,uAurora>0.5?cMag:cViol,smoothstep(0.42,0.82,n2));',
-   'col+=nCol*nebWide*(0.20+0.74*smoothstep(0.26,0.82,n1))*0.86;',
-   // Secondary magenta-violet stardust plume along lower-right & left edge
-   'float pl1=exp(-dot(p-vec2(-0.34,-0.16),p-vec2(-0.34,-0.16))*2.4);',
-   'float pl2=exp(-dot(p-vec2(0.42,-0.24),p-vec2(0.42,-0.24))*2.6);',
-   'col+=(uAurora>0.5?vec3(0.16,0.52,1.0):vec3(0.70,0.16,0.82))*pl1*smoothstep(0.28,0.80,n2)*0.68;',
-   'col+=(uAurora>0.5?vec3(0.86,0.18,0.74):vec3(0.16,0.46,0.96))*pl2*smoothstep(0.26,0.78,n1)*0.72;',
-   // Bright silky white-periwinkle galactic core shimmer
-   'float coreMask=nebCore*smoothstep(0.50,0.92,n1*0.6+n2*0.4);',
-   'col+=cCore*coreMask*0.58;',
-   // Lush cosmic glowing lower horizon mist (replaces mountains completely!)
-   'float md=max(y-0.21,0.0)*5.2;float mist=exp(-md*md);',
-   'float mwisp=0.55+0.45*fbm(vec2(uv.x*5.2-uTime*0.02,y*3.2));',
-   'col+=mix(vec3(0.24,0.16,0.68),vec3(0.72,0.20,0.78),n2)*mist*mwisp*0.36;',
-   // Dense fine background stardust twinkling softly inside nebula
-   'vec2 sc=floor(uv*vec2(260.0,180.0));',
-   'vec2 sf=fract(uv*vec2(260.0,180.0))-0.5;',
+   'nCol=mix(nCol,uAurora>0.5?cMag:cViol,smoothstep(0.44,0.84,n2));',
+   'float nebMask=nebWide*sideFade*smoothstep(0.12,0.34,y);',
+   'col+=nCol*nebMask*(0.18+0.78*smoothstep(0.28,0.82,n1))*0.92;',
+   // Secondary orchid/sapphire stardust plumes across lower & mid window
+   'float pl1=exp(-dot(p-vec2(-0.55,-0.22),p-vec2(-0.55,-0.22))*1.6)*sideFade;',
+   'float pl2=exp(-dot(p-vec2(0.58,-0.28),p-vec2(0.58,-0.28))*1.8)*sideFade;',
+   'col+=(uAurora>0.5?vec3(0.12,0.48,0.98):vec3(0.68,0.14,0.82))*pl1*smoothstep(0.30,0.80,n2)*0.56;',
+   'col+=(uAurora>0.5?vec3(0.84,0.16,0.74):vec3(0.14,0.44,0.94))*pl2*smoothstep(0.28,0.78,n1)*0.58;',
+   // Soft cosmic twilight glow underneath the horizon so zooming out never reveals darkness
+   'float sg=(y-0.34)*3.8;float subGlow=exp(-sg*sg);',
+   'float mwisp=0.55+0.45*fbm(vec2(uv.x*6.2-uTime*0.02,y*4.2));',
+   'col+=mix(vec3(0.06,0.07,0.28),vec3(0.24,0.06,0.34),n2)*subGlow*mwisp*0.24*sideFade;',
+   // Silky white-periwinkle galactic core shimmer
+   'float coreMask=nebCore*sideFade*smoothstep(0.48,0.90,n1*0.6+n2*0.4);',
+   'col+=cCore*coreMask*0.54;',
+   // Dense fine background stardust across sky hemisphere (including below-horizon view)
+   'vec2 sc=floor(uv*vec2(320.0,220.0));',
+   'vec2 sf=fract(uv*vec2(320.0,220.0))-0.5;',
    'float sh=hash(sc+uAurora*31.0);',
-   'if(sh>0.962){',
+   'if(sh>0.966&&y>0.22){',
    ' float tw=0.55+0.45*sin(uTime*(1.6+sh*2.4)+sh*90.0);',
    ' float sd=length(sf);',
-   ' float sbr=smoothstep(0.42,0.0,sd)*tw*(0.45+0.55*(sh-0.962)/0.038);',
-   ' col+=mix(vec3(0.75,0.88,1.0),vec3(1.0,0.84,0.98),fract(sh*47.0))*sbr*1.15;',
-   '}',
-   // Occasional subtle shooting star high in window
-   'float sp=fract(uTime*0.085+uAurora*0.43);',
-   'if(sp<0.10&&y>0.30&&y<0.58){',
-   ' float ts=sp/0.10;',
-   ' vec2 hd=vec2(0.24+ts*0.46,0.54-ts*0.16);',
-   ' vec2 rel=uv-hd;',
-   ' float al=dot(rel,normalize(vec2(-0.46,0.16)));',
-   ' float pr=abs(dot(rel,normalize(vec2(0.16,0.46))));',
-   ' float tr=smoothstep(0.005,0.0,pr)*smoothstep(0.12,0.0,al)*step(0.0,al)*sin(ts*3.14159);',
-   ' col+=vec3(0.90,0.96,1.0)*tr*0.95;',
+   ' float sbr=smoothstep(0.44,0.0,sd)*tw*(0.45+0.55*(sh-0.966)/0.034)*smoothstep(0.22,0.34,y);',
+   ' col+=mix(vec3(0.75,0.88,1.0),vec3(1.0,0.84,0.98),fract(sh*47.0))*sbr*1.05;',
    '}',
    'gl_FragColor=vec4(col,1.0);',
    '}'
@@ -2898,40 +2892,19 @@ function makeCloudBandTex(){
  var x=c.getContext('2d');
  var seed=887;function rnd(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
  for(var i=0;i<56;i++){
-  var cx=rnd()*w,cy=42+rnd()*56,rx=38+rnd()*78,ry=12+rnd()*20;
-  var g=x.createRadialGradient(cx,cy-ry*0.2,rx*0.08,cx,cy,rx);
-  g.addColorStop(0,'rgba(165,188,232,'+(0.16+rnd()*0.18)+')');
-  g.addColorStop(0.55,'rgba(56,74,122,'+(0.10+rnd()*0.10)+')');
-  g.addColorStop(1,'rgba(22,32,62,0)');
-  x.save();x.translate(cx,cy);x.scale(1,ry/rx);x.fillStyle=g;x.beginPath();x.arc(0,0,rx,0,Math.PI*2);x.fill();x.restore();
- }
- var t=new THREE.CanvasTexture(c);t.wrapS=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;return t;
-}
-function makeMountainRidgeTex(darkCol,rimCol,withLights){
- var w=512,h=160,c=document.createElement('canvas');c.width=w;c.height=h;
- var x=c.getContext('2d');
- x.clearRect(0,0,w,h);
- var seed=withLights?612:245;function rnd(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
- x.beginPath();x.moveTo(0,h);
- for(var i=0;i<=w;i+=8){
-  var t=i/w;
-  var pk=58+Math.sin(t*Math.PI*4+0.6)*24+Math.sin(t*Math.PI*11)*11+(rnd()-0.5)*8;
-  x.lineTo(i,h-Math.max(18,Math.min(138,pk)));
- }
- x.lineTo(w,h);x.closePath();
- var mg=x.createLinearGradient(0,20,0,h);
- mg.addColorStop(0,rimCol);mg.addColorStop(0.28,darkCol);mg.addColorStop(1,'#04060e');
- x.fillStyle=mg;x.fill();
- // Crisp moonlight rim crest
- x.strokeStyle=rimCol;x.lineWidth=1.5;x.stroke();
- if(withLights){
-  for(var l=0;l<16;l++){
-   var lx=24+rnd()*(w-48),ly=h-(10+rnd()*24);
-   x.fillStyle='rgba(255,204,118,'+(0.65+rnd()*0.3)+')';
-   x.beginPath();x.arc(lx,ly,1.4+rnd()*1.1,0,Math.PI*2);x.fill();
+  var cx=rnd()*w,cy=36+rnd()*56,rx=38+rnd()*78,ry=12+rnd()*20;
+  var a1=(0.16+rnd()*0.18),a2=(0.10+rnd()*0.10);
+  for(var ox=-w;ox<=w;ox+=w){
+   var gx=cx+ox;
+   if(gx+rx<0||gx-rx>w)continue;
+   var g=x.createRadialGradient(gx,cy-ry*0.2,rx*0.08,gx,cy,rx);
+   g.addColorStop(0,'rgba(165,188,232,'+a1+')');
+   g.addColorStop(0.55,'rgba(56,74,122,'+a2+')');
+   g.addColorStop(1,'rgba(22,32,62,0)');
+   x.save();x.translate(gx,cy);x.scale(1,ry/rx);x.fillStyle=g;x.beginPath();x.arc(0,0,rx,0,Math.PI*2);x.fill();x.restore();
   }
  }
- var t2=new THREE.CanvasTexture(c);t2.colorSpace=THREE.SRGBColorSpace;return t2;
+ var t=new THREE.CanvasTexture(c);t.wrapS=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;return t;
 }
 function makeEspressoTex(){
  var s=256,c=document.createElement('canvas');c.width=c.height=s;
@@ -3271,6 +3244,18 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
  var piercedWalls=new THREE.Mesh(weldToIndexedGeo(mergeBufferGeos(wallSegs)),piercedMat);
  piercedWalls.castShadow=false;piercedWalls.receiveShadow=false;piercedWalls.matrixAutoUpdate=false;piercedWalls.updateMatrix();scene.add(piercedWalls);
  wallSegs.forEach(function(g){g.dispose()});
+ // Sealed matte nocturnal plaster ceiling so sky never leaks above walls on tall portrait viewports
+ var ceilGeo=new THREE.PlaneGeometry(40.2,40.2);
+ ceilGeo.rotateX(Math.PI/2);ceilGeo.translate(0,18.4,0);
+ var ceilMesh=new THREE.Mesh(ceilGeo,new THREE.MeshStandardMaterial({color:0x1b2638,roughness:0.95,metalness:0.0,side:THREE.FrontSide}));
+ ceilMesh.castShadow=false;ceilMesh.receiveShadow=false;ceilMesh.matrixAutoUpdate=false;ceilMesh.updateMatrix();scene.add(ceilMesh);
+ var crownParts=[];
+ [[-19.85,0,0.35,40.2],[19.85,0,0.35,40.2],[0,-19.85,40.2,0.35],[0,19.85,40.2,0.35]].forEach(function(c){
+  var cg=new THREE.BoxGeometry(c[2],0.38,c[3]);cg.translate(c[0],18.21,c[1]);crownParts.push(cg);
+ });
+ var crownMesh=new THREE.Mesh(mergeBufferGeos(crownParts),new THREE.MeshStandardMaterial({color:0x362013,roughness:0.86,metalness:0.02}));
+ crownMesh.castShadow=false;crownMesh.receiveShadow=false;crownMesh.matrixAutoUpdate=false;crownMesh.updateMatrix();scene.add(crownMesh);
+ crownParts.forEach(function(g){g.dispose()});
 
  // Dedicated matte hand-oiled walnut wood textures (NO lacquered plastic glare, zero wasted envMap fetches!)
  var furnitureWoodTex=makeWoodTex('#6c4228','#3e2313','#8b5937',256);
@@ -3615,9 +3600,10 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
 
  // ====== ONE-TIME GPU-BAKED COSMIC GALAXY SKY (~12x faster mobile fragment shader, 100% identical look!) ======
  function bakeSkyRT(skyShaderMat){
-  var rtW=hiDetail?768:512,rtH=hiDetail?512:384;
+  var rtW=hiDetail?1024:512,rtH=hiDetail?512:384;
   var rt=new THREE.WebGLRenderTarget(rtW,rtH,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false});
   rt.texture.colorSpace=THREE.SRGBColorSpace;
+  rt.texture.wrapS=THREE.ClampToEdgeWrapping;rt.texture.wrapT=THREE.ClampToEdgeWrapping;
   var tScene=new THREE.Scene();
   var tCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
   var tGeo=new THREE.PlaneGeometry(2,2);
@@ -3670,9 +3656,13 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
  function makeStarField(side,count){
   var sPos=new Float32Array(count*3),sCol=new Float32Array(count*3),sPh=new Float32Array(count),sSz=new Float32Array(count);
   for(var st=0;st<count;st++){
-   sPos[st*3]=(srnd()-0.5)*220;
-   sPos[st*3+1]=-45+srnd()*145;
-   sPos[st*3+2]=side*(236+srnd()*14);
+   var azS=(srnd()-0.5)*Math.PI*0.92;
+   var elS=-0.58+srnd()*1.58;
+   var radS=236+srnd()*12;
+   var cosEl=Math.cos(elS);
+   sPos[st*3]=Math.sin(azS)*cosEl*radS;
+   sPos[st*3+1]=Math.sin(elS)*radS;
+   sPos[st*3+2]=side*Math.cos(azS)*cosEl*radS;
    var temp=srnd();
    if(temp<0.30){sCol[st*3]=0.70;sCol[st*3+1]=0.86;sCol[st*3+2]=1.0;}
    else if(temp<0.62){sCol[st*3]=1.0;sCol[st*3+1]=0.99;sCol[st*3+2]=0.98;}
@@ -3696,10 +3686,12 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
  makeStarField(1,900);
 
  function addMidnightWindow(zSign,skyMat,cloudTex,wW,wH,yMid,withMoon){
-  var rotY=zSign>0?Math.PI:0;
-  // Crisp baked cosmic nebula backdrop at optical infinity (follows camera translation!)
-  var sky=new THREE.Mesh(new THREE.PlaneGeometry(270,175),skyMat);
-  sky.rotation.y=rotY;sky.position.set(0,18,zSign*260);sky.renderOrder=-2;sky.matrixAutoUpdate=false;sky.updateMatrix();skyGroup.add(sky);
+  // Seamless 180x180 deg inverted sky hemisphere (FrontSide, zero bottom dark gap at ANY zoom or angle!)
+  var skyGeo=new THREE.SphereGeometry(260,36,24,0,Math.PI,0,Math.PI);
+  skyGeo.scale(-1,1,1);
+  var sky=new THREE.Mesh(skyGeo,skyMat);
+  sky.rotation.y=zSign<0?Math.PI:0;
+  sky.renderOrder=-2;sky.matrixAutoUpdate=false;sky.updateMatrix();skyGroup.add(sky);
   // Real luminous pearlescent ice-blue FULL 3D Moon sphere at astronomical distance (North window ONLY!)
   if(withMoon){
    var moonHalo=new THREE.Mesh(new THREE.PlaneGeometry(28,28),new THREE.MeshBasicMaterial({map:moonGlowTex,transparent:true,opacity:0.72,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));
@@ -3735,9 +3727,11 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
    moonMesh=new THREE.Mesh(new THREE.SphereGeometry(6.2,36,28),moonMat);
    moonMesh.position.set(7.5,-1.8,-220);moonMesh.rotation.y=0.9;moonMesh.matrixAutoUpdate=false;moonMesh.updateMatrix();skyGroup.add(moonMesh);
   }
-  // Soft translucent drifting cosmic mist band (distant atmospheric layer in front of stars/Moon)
-  var cld=new THREE.Mesh(new THREE.PlaneGeometry(180,34),new THREE.MeshBasicMaterial({map:cloudTex,transparent:true,opacity:0.18,depthWrite:false,fog:false,toneMapped:false}));
-  cld.rotation.y=rotY;cld.position.set(0,-14,zSign*155);cld.matrixAutoUpdate=false;cld.updateMatrix();skyGroup.add(cld);
+  // Seamless curved drifting cosmic mist band centered on +/-Z (no flat side or bottom edges!)
+  var cldGeo=new THREE.CylinderGeometry(155,155,84,32,1,true,-Math.PI/2,Math.PI);
+  cldGeo.scale(-1,1,1);
+  var cld=new THREE.Mesh(cldGeo,new THREE.MeshBasicMaterial({map:cloudTex,transparent:true,opacity:0.18,depthWrite:false,fog:false,toneMapped:false}));
+  cld.rotation.y=zSign<0?Math.PI:0;cld.position.y=-20;cld.matrixAutoUpdate=false;cld.updateMatrix();skyGroup.add(cld);
  }
  addMidnightWindow(-1,skyMatN,cloudTexN,6.0,7.5,1.9,true);
  addMidnightWindow(1,skyMatS,cloudTexS,5.6,7.0,1.8,false);
@@ -4018,6 +4012,9 @@ function build3D(){
   if(roomRes.shadeMat){
    var flick=0.96+Math.sin(sec*2.4)*0.025+Math.sin(sec*5.7)*0.015;
    warmFill.intensity=(hiDetail?0.50:0.42)*flick;
+  }
+  if(typeof hlInst!=='undefined'&&hlInst.chk&&hlInst.chk.count>0){
+   hlInst.chk.material.opacity=0.62+0.34*(0.5+0.5*Math.sin(sec*5.2));
   }
  }
  updateAmbient(1.2,1);

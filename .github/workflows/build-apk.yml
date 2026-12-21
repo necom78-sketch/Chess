@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v1)'
+        description: 'Release tag (e.g. v2)'
         required: false
-        default: 'v1'
+        default: 'v2'
 
 permissions:
   contents: write
@@ -63,7 +63,7 @@ jobs:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-          APP_VERSION_NAME: ${{ github.event_name == 'push' && github.ref_name || (inputs.tag || 'v1') }}
+          APP_VERSION_NAME: ${{ github.event_name == 'push' && github.ref_name || (inputs.tag || 'v2') }}
         run: bash scripts/build-apk.sh
 
       - name: Upload APK artifact
@@ -76,7 +76,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ github.event_name == 'push' && github.ref_name || (inputs.tag || 'v1') }}"
+          TAG="${{ github.event_name == 'push' && github.ref_name || (inputs.tag || 'v2') }}"
           gh release delete "$TAG" --yes 2>/dev/null || true
           gh release create "$TAG" Chess.apk \
             --repo "$GITHUB_REPOSITORY" \
@@ -84,12 +84,15 @@ jobs:
             --notes "Protected signed Release APK (minified/mangled JS, no source maps, R8/ProGuard enabled, WebView debugging disabled)."
 
       - name: Mirror APK to public Releases repo (if RELEASES_TOKEN secret is set)
-        if: ${{ env.RELEASES_TOKEN != '' }}
         env:
           RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
-          TAG="${{ github.event_name == 'push' && github.ref_name || (inputs.tag || 'v1') }}"
+          if [ -z "$RELEASES_TOKEN" ]; then
+            echo "RELEASES_TOKEN not set; skipping mirror to public Releases repo."
+            exit 0
+          fi
+          TAG="${{ github.event_name == 'push' && github.ref_name || (inputs.tag || 'v2') }}"
           PUB_REPO="${{ github.repository_owner }}/Chess-Releases"
           gh release delete "$TAG" --repo "$PUB_REPO" --yes 2>/dev/null || true
           gh release create "$TAG" Chess.apk \
