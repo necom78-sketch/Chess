@@ -6,7 +6,7 @@ npm run build
 node scripts/protect-web.mjs
 
 # 2. Install Capacitor 6 locally in CI workspace (without polluting package.json permanently)
-npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+npm install --legacy-peer-deps --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
 
 # 3. Create hardened Capacitor config (WebView remote debugging disabled!)
 cat > capacitor.config.json <<'EOF'
