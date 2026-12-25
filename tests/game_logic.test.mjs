@@ -198,7 +198,7 @@ test('Round 8 improvements: MIT 3D Staunton models, single-sided pure analog clo
   assert.ok(!html.includes('clkBotHalfX'), 'double-sided symmetric clock must be removed');
   assert.ok(html.includes('makeClockFaceMesh(-0.40,0.004,0.496)') && html.includes('makeClockFaceMesh(0.40,0.504,0.996)'), 'chess clock must have front (+X) analog dials with inset UV edges');
   assert.ok(!html.includes('fillText(txt') && html.includes("dlx.fillText('GARDE'"), 'chess clock must be pure mechanical analog with NO digital LCD text box');
-  assert.ok(html.includes('new THREE.TorusGeometry(bezelR,0.020,10,32)'), 'clock bezels must use hollow TorusGeometry with no solid disk behind dials');
+  assert.ok(/new THREE\.TorusGeometry\(bezelR,0\.02[0-9],(10|18),(32|64)\)/.test(html), 'clock bezels must use hollow TorusGeometry with no solid disk behind dials');
   assert.ok(html.includes('dlc.width=1024;dlc.height=512') && html.includes('clockTex.generateMipmaps=true') && html.includes('clockTex.minFilter=THREE.LinearMipmapLinearFilter'), 'clockTex must use supersampled 1024x512 trilinear mipmaps to eliminate jagged stair-stepping');
   assert.ok(html.includes('var seatY=-1.52,floorY=-3.562,crestY=1.78'), 'parlor chairs must have stately tall high-back rests');
   assert.ok(html.includes('function makeEspressoTex()') && html.includes('new THREE.LatheGeometry(mugProf,24)') && html.includes('new THREE.TubeGeometry(hCurve'), 'coffee mug must be hollow with curved handle and crema swirl texture');

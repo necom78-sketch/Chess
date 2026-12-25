@@ -2098,8 +2098,8 @@ function makeWoodTex(light,dark,streak,size,bevelAo){
  x.globalAlpha=1;
  // Optional inlaid hardwood marquetry chamfer/seam AO for individual chessboard squares (0 extra draw calls)
  if(bevelAo){
-  var bw=Math.max(4,Math.round(sz*0.036));
-  var gT=x.createLinearGradient(0,0,0,bw);gT.addColorStop(0,'rgba(0,0,0,0.20)');gT.addColorStop(0.55,'rgba(255,244,220,0.055)');gT.addColorStop(1,'rgba(0,0,0,0)');
+  var bw=Math.max(6,Math.round(sz*0.056));
+  var gT=x.createLinearGradient(0,0,0,bw);gT.addColorStop(0,'rgba(0,0,0,0.22)');gT.addColorStop(0.55,'rgba(255,244,220,0.045)');gT.addColorStop(1,'rgba(0,0,0,0)');
   x.fillStyle=gT;x.fillRect(0,0,sz,bw);
   var gB=x.createLinearGradient(0,sz,0,sz-bw);gB.addColorStop(0,'rgba(0,0,0,0.22)');gB.addColorStop(1,'rgba(0,0,0,0)');
   x.fillStyle=gB;x.fillRect(0,sz-bw,sz,bw);
@@ -2168,13 +2168,13 @@ function makeTableAOTex(maxAniso){
  var vig=x.createRadialGradient(sz*0.5,sz*0.5,sz*0.26,sz*0.5,sz*0.5,sz*0.68);
  vig.addColorStop(0,'rgba(0,0,0,0)');vig.addColorStop(0.7,'rgba(12,6,3,0.10)');vig.addColorStop(1,'rgba(8,4,2,0.28)');
  x.fillStyle=vig;x.fillRect(0,0,sz,sz);
- // Soft cool north window bounce tint along far -Z edge
- var coolG=x.createRadialGradient(px(0),pz(-4.8),scX(0.4),px(0),pz(-4.2),scX(5.2));
- coolG.addColorStop(0,'rgba(130,192,255,0.085)');coolG.addColorStop(1,'rgba(130,192,255,0)');
+ // Soft rose-lavender north window bounce tint along far -Z edge (harmonized with twilight sky)
+ var coolG=x.createRadialGradient(px(0),pz(-4.8),scX(0.4),px(0),pz(-4.2),scX(5.4));
+ coolG.addColorStop(0,'rgba(242,188,224,0.105)');coolG.addColorStop(1,'rgba(242,188,224,0)');
  x.fillStyle=coolG;x.fillRect(0,0,sz,sz);
  // Soft warm candle glow pool on right-front tabletop around brass chamberstick (5.20, 2.25)
- var cndG=x.createRadialGradient(px(5.20),pz(2.25),scX(0.28),px(5.20),pz(2.25),scX(2.9));
- cndG.addColorStop(0,'rgba(255,196,112,0.20)');cndG.addColorStop(0.45,'rgba(255,168,78,0.08)');cndG.addColorStop(1,'rgba(255,150,60,0)');
+ var cndG=x.createRadialGradient(px(5.20),pz(2.25),scX(0.28),px(5.20),pz(2.25),scX(3.1));
+ cndG.addColorStop(0,'rgba(255,198,116,0.24)');cndG.addColorStop(0.45,'rgba(255,168,78,0.10)');cndG.addColorStop(1,'rgba(255,150,60,0)');
  x.fillStyle=cndG;x.fillRect(0,0,sz,sz);
  // Grounded multi-layered contact AO apron around heavy 9.16x9.16 chessboard frame (shifted slightly away from sun)
  var layers=[
@@ -2651,17 +2651,26 @@ function buildSculptedKnightGeo(rSeg,hiDetail){
   uv.needsUpdate=true;
   return ni;
  }
- // 1. Turned triple-stepped Staunton pedestal with welded smooth normals
- var pedProf=[
-  [0.0,0.0],[0.212,0.0],[0.214,0.020],[0.206,0.042],[0.184,0.064],[0.165,0.086],
-  [0.146,0.110],[0.126,0.132],[0.138,0.152],[0.148,0.166],[0.126,0.180],[0.098,0.188],[0.0,0.190]
+ // 1. Smooth continuous high-density turned Staunton pedestal (double collar sculpted cleanly in 1 mesh -> ZERO intersecting ring stair-steps!)
+ var pedCtrl=[
+  [0.0,0.0],[0.204,0.0],[0.212,0.008],[0.214,0.022],[0.210,0.036],[0.200,0.050],
+  [0.184,0.066],[0.166,0.084],[0.150,0.104],[0.132,0.124],[0.126,0.136],
+  [0.139,0.147],[0.147,0.158],[0.142,0.169],[0.128,0.176],[0.132,0.183],[0.125,0.190],[0.102,0.194],[0.0,0.195]
  ];
- var ped=weldLatheSeamNormals(new THREE.LatheGeometry(pedProf.map(function(p){return new THREE.Vector2(Math.max(0,p[0]),p[1]);}),rSeg));
+ var pedPts=[],pedSub=hiDetail?2:1;
+ for(var pi=0;pi<pedCtrl.length-1;pi++){
+  var pa=pedCtrl[Math.max(0,pi-1)],pb=pedCtrl[pi],pc=pedCtrl[pi+1],pd=pedCtrl[Math.min(pedCtrl.length-1,pi+2)];
+  for(var ps=0;ps<pedSub;ps++){
+   var pu=ps/pedSub,pu2=pu*pu,pu3=pu2*pu;
+   var pr=0.5*((2*pb[0])+(-pa[0]+pc[0])*pu+(2*pa[0]-5*pb[0]+4*pc[0]-pd[0])*pu2+(-pa[0]+3*pb[0]-3*pc[0]+pd[0])*pu3);
+   var py=0.5*((2*pb[1])+(-pa[1]+pc[1])*pu+(2*pa[1]-5*pb[1]+4*pc[1]-pd[1])*pu2+(-pa[1]+3*pb[1]-3*pc[1]+pd[1])*pu3);
+   pedPts.push(new THREE.Vector2(Math.max(0,pr),Math.max(0,py)));
+  }
+ }
+ pedPts.push(new THREE.Vector2(0,0.195));
+ var pedSeg=hiDetail?48:24;
+ var ped=weldLatheSeamNormals(new THREE.LatheGeometry(pedPts,pedSeg));
  parts.push(ped);
- var colRing=new THREE.TorusGeometry(0.134,0.015,8,rSeg);
- colRing.rotateX(Math.PI/2);colRing.translate(0,0.165,0);parts.push(colRing);
- var colRing2=new THREE.TorusGeometry(0.118,0.010,8,rSeg);
- colRing2.rotateX(Math.PI/2);colRing2.translate(0,0.186,0);parts.push(colRing2);
 
  // 2. Heroic S-curved muscular stallion neck & proud arched mane ridge
  // Table columns: [y, cz, rx, rf(front -Z), rb(back +Z), crestSharpen]
@@ -2726,7 +2735,7 @@ function buildSculptedKnightGeo(rSeg,hiDetail){
   [0.95, -0.008, 0.048, 0.046, 0.040], // sculpted upper & lower lips
   [1.00, -0.010, 0.020, 0.020, 0.018]  // refined rounded equine nose tip
  ];
- var hSegs=hiDetail?22:14,hRad=hiDetail?26:18;
+ var hSegs=hiDetail?28:14,hRad=hiDetail?34:18;
  var headSt=[];
  for(var hi=0;hi<hSegs;hi++){
   var ht=hi/(hSegs-1);
@@ -3070,7 +3079,8 @@ function addCoordRails(scene,brassMat,maxAniso,envTex){
  coordCanvas.width=2048;coordCanvas.height=pxH*4;
  var cx=coordCanvas.getContext('2d');
  cx.clearRect(0,0,coordCanvas.width,coordCanvas.height);
- cx.fillStyle='rgba(236,202,130,0.94)';
+ cx.fillStyle='rgba(236,204,138,0.92)';
+ cx.shadowColor='rgba(44,24,10,0.42)';cx.shadowBlur=3.2;
  cx.font='600 56px Georgia, "Times New Roman", serif';
  cx.textAlign='center';cx.textBaseline='middle';
  for(var ci=0;ci<8;ci++){
@@ -3093,21 +3103,21 @@ function addCoordRails(scene,brassMat,maxAniso,envTex){
  var g4=mapUV(new THREE.PlaneGeometry(8,worldH),0,1,0.00,0.25);g4.rotateZ(Math.PI/2);g4.rotateX(-Math.PI/2);g4.translate(4.30,0.032,0);
  var coordMesh=new THREE.Mesh(weldToIndexedGeo(mergeBufferGeos([g1,g2,g3,g4])),coordMat);coordMesh.matrixAutoUpdate=false;coordMesh.updateMatrix();scene.add(coordMesh);
  g1.dispose();g2.dispose();g3.dispose();g4.dispose();
- // Smooth mitered brushed-brass inlay with feathered anti-aliased edges (zero corner Z-fighting & zero stair-stepping!)
- var ic=document.createElement('canvas');ic.width=512;ic.height=64;
+ // Smooth mitered brushed-brass inlay with wide feathered anti-aliased edges (zero corner Z-fighting & zero stair-stepping!)
+ var ic=document.createElement('canvas');ic.width=1024;ic.height=64;
  var ix=ic.getContext('2d');
  var ig=ix.createLinearGradient(0,0,0,64);
- ig.addColorStop(0.00,'rgba(120,86,32,0)');
- ig.addColorStop(0.14,'rgba(176,132,58,0.68)');
- ig.addColorStop(0.28,'rgba(226,188,108,0.98)');
- ig.addColorStop(0.46,'rgba(250,224,154,1.0)');
- ig.addColorStop(0.64,'rgba(222,182,102,0.98)');
- ig.addColorStop(0.84,'rgba(166,122,50,0.72)');
+ ig.addColorStop(0.00,'rgba(110,78,28,0)');
+ ig.addColorStop(0.20,'rgba(168,124,52,0.58)');
+ ig.addColorStop(0.36,'rgba(220,180,100,0.96)');
+ ig.addColorStop(0.50,'rgba(244,216,144,1.0)');
+ ig.addColorStop(0.64,'rgba(220,180,100,0.96)');
+ ig.addColorStop(0.80,'rgba(168,124,52,0.58)');
  ig.addColorStop(1.00,'rgba(110,78,28,0)');
- ix.fillStyle=ig;ix.fillRect(0,0,512,64);
- for(var bl=0;bl<22;bl++){
-  ix.fillStyle=bl%2?'rgba(255,244,210,0.055)':'rgba(90,62,22,0.05)';
-  ix.fillRect(0,11+bl*1.9,512,1.1);
+ ix.fillStyle=ig;ix.fillRect(0,0,1024,64);
+ for(var bl=0;bl<20;bl++){
+  ix.fillStyle=bl%2?'rgba(255,244,210,0.04)':'rgba(90,62,22,0.04)';
+  ix.fillRect(0,14+bl*1.8,1024,1.2);
  }
  var inlayTex=new THREE.CanvasTexture(ic);
  inlayTex.colorSpace=THREE.SRGBColorSpace;
@@ -3116,8 +3126,8 @@ function addCoordRails(scene,brassMat,maxAniso,envTex){
  inlayTex.minFilter=THREE.LinearMipmapLinearFilter;
  inlayTex.magFilter=THREE.LinearFilter;
  inlayTex.anisotropy=Math.max(maxAniso||1,4);
- // Centered flush along frame edge at (0,0.0295,4.035) with exact 45-deg mitered corners
- var rIn=3.996,rOut=4.078,iy=0.0295;
+ // Centered flush along frame edge at (0,0.0295,4.035) with exact 45-deg mitered corners (slightly wider to prevent sub-pixel breakup)
+ var rIn=3.992,rOut=4.086,iy=0.0295;
  var miterPos=new Float32Array([
   // South (+Z)
   -rOut,iy,rOut,  rOut,iy,rOut,  rIn,iy,rIn,   -rIn,iy,rIn,
@@ -3149,10 +3159,10 @@ function addCoordRails(scene,brassMat,maxAniso,envTex){
  inlayGeo.setIndex(miterIdx);
  var inlayMat=new THREE.MeshStandardMaterial({
   map:inlayTex,color:brassMat.color.clone(),transparent:true,depthWrite:false,
-  metalness:0.78,roughness:0.38,envMap:envTex||null,envMapIntensity:0.88,
+  metalness:0.74,roughness:0.45,envMap:envTex||null,envMapIntensity:0.54,
   polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2
  });
- var inlayM=new THREE.Mesh(inlayGeo,inlayMat);inlayM.userData.isInlay=true;inlayM.matrixAutoUpdate=false;inlayM.updateMatrix();scene.add(inlayM);
+ var inlayM=new THREE.Mesh(inlayGeo,inlayMat);inlayM.userData.isInlay=true;inlayM.renderOrder=2;inlayM.matrixAutoUpdate=false;inlayM.updateMatrix();scene.add(inlayM);
  return inlayMat;
 }
 function makeMidnightBackdropMat(withAurora){
@@ -3376,7 +3386,10 @@ function makeWallPaintingAtlas(maxAniso){
  var sea=x.createLinearGradient(256,158,256,256);
  sea.addColorStop(0,'#d46a4a');sea.addColorStop(0.3,'#484278');sea.addColorStop(1,'#1e2e52');
  x.fillStyle=sea;x.fillRect(256,158,256,98);
- for(var sy2=162;sy2<250;sy2+=7){var sw2=Math.max(16,82-(sy2-162)*0.55);x.fillStyle='rgba(255,226,144,0.38)';x.beginPath();x.roundRect?x.roundRect(384-sw2*0.5,sy2,sw2,2.8,1.4):x.rect(384-sw2*0.5,sy2,sw2,2.8);x.fill();}
+ var seaG=x.createLinearGradient(340,158,428,158);
+ seaG.addColorStop(0,'rgba(255,212,130,0)');seaG.addColorStop(0.5,'rgba(255,218,136,0.34)');seaG.addColorStop(1,'rgba(255,212,130,0)');
+ x.fillStyle=seaG;x.fillRect(340,158,88,88);
+ for(var sy2=164;sy2<248;sy2+=11){var sw2=Math.max(18,76-(sy2-164)*0.52);x.fillStyle='rgba(255,228,156,0.14)';x.beginPath();x.roundRect?x.roundRect(384-sw2*0.5,sy2,sw2,4.2,2.1):x.rect(384-sw2*0.5,sy2,sw2,4.2);x.fill();}
  // Headland hills & emerald cypress trees
  x.fillStyle='#1f2c32';x.beginPath();x.moveTo(256,178);x.quadraticCurveTo(306,120,356,174);x.lineTo(356,256);x.lineTo(256,256);x.closePath();x.fill();
  x.beginPath();x.moveTo(418,176);x.quadraticCurveTo(468,128,512,158);x.lineTo(512,256);x.lineTo(418,256);x.closePath();x.fill();
@@ -3501,67 +3514,63 @@ function makeBookSpineAtlas(maxAniso){
   var sp=BOOK_SPINES[i];
   var col=i%8,row=Math.floor(i/8);
   var ox=col*128,oy=row*224,sw=128,sh=224;
-  // Base rounded leather/cloth gradient with soft dark seam shading so adjacent books never alias
-  var sg=x.createLinearGradient(ox,0,ox+sw,0);
-  sg.addColorStop(0,'rgba(0,0,0,0.54)');
-  sg.addColorStop(0.11,'rgba(0,0,0,0.18)');
-  sg.addColorStop(0.26,'rgba(255,255,255,0.05)');
-  sg.addColorStop(0.48,'rgba(255,255,255,0.09)');
-  sg.addColorStop(0.76,'rgba(0,0,0,0.06)');
-  sg.addColorStop(0.89,'rgba(0,0,0,0.22)');
-  sg.addColorStop(1,'rgba(0,0,0,0.58)');
+  // Restore crisp, rich, individually separated leather/cloth book spines with sharp hinge grooves
+  var sg=x.createLinearGradient(ox+8,0,ox+sw-8,0);
+  sg.addColorStop(0,'rgba(0,0,0,0.72)');
+  sg.addColorStop(0.08,'rgba(0,0,0,0.28)');
+  sg.addColorStop(0.24,'rgba(255,255,255,0.06)');
+  sg.addColorStop(0.46,'rgba(255,255,255,0.14)');
+  sg.addColorStop(0.74,'rgba(0,0,0,0.06)');
+  sg.addColorStop(0.92,'rgba(0,0,0,0.32)');
+  sg.addColorStop(1,'rgba(0,0,0,0.76)');
   x.fillStyle=sp.bg;x.fillRect(ox,oy,sw,sh);
   x.fillStyle=sg;x.fillRect(ox,oy,sw,sh);
-  // Soft organic leather grain (no noisy sub-pixel speckles!)
-  for(var g=0;g<48;g++){
-   x.fillStyle=g%2?'rgba(255,255,255,0.020)':'rgba(0,0,0,0.032)';
+  // Subtle organic leather grain
+  for(var g=0;g<52;g++){
+   x.fillStyle=g%2?'rgba(255,255,255,0.024)':'rgba(0,0,0,0.036)';
    x.fillRect(ox+rnd()*sw,oy+rnd()*sh,6+rnd()*12,4+rnd()*6);
   }
-  // Smooth, softly blended gilt fillets (mip-friendly, zero buzzing on distant tilted books)
-  x.save();x.globalAlpha=0.38;
-  [18,46,174,202].forEach(function(ry){
-   var fg=x.createLinearGradient(0,oy+ry-5,0,oy+ry+7);
-   fg.addColorStop(0,'rgba(0,0,0,0)');
-   fg.addColorStop(0.38,sp.fg);
-   fg.addColorStop(0.68,'rgba(0,0,0,0.22)');
-   fg.addColorStop(1,'rgba(0,0,0,0)');
-   x.fillStyle=fg;x.fillRect(ox+14,oy+ry-5,sw-28,12);
+  // Crisp embossed gilt fillets
+  x.save();x.globalAlpha=0.72;
+  [18,26,44,50,174,180,198,206].forEach(function(ry,ri){
+   x.fillStyle=sp.fg;
+   x.fillRect(ox+14,oy+ry,sw-28,ri%2===0?3.4:1.8);
   });
   x.restore();
-  // Quiet antique leather title panel on alternating volumes (soft low-contrast frame)
+  // Distinct leather title panel on alternating volumes
   if(i%2===0){
-   x.fillStyle='rgba(14,9,7,0.34)';
+   x.fillStyle='rgba(14,9,7,0.44)';
    x.fillRect(ox+18,oy+58,sw-36,104);
-   x.save();x.globalAlpha=0.32;
-   x.strokeStyle=sp.fg;x.lineWidth=3.2;
+   x.save();x.globalAlpha=0.65;
+   x.strokeStyle=sp.fg;x.lineWidth=2.2;
    x.strokeRect(ox+20,oy+60,sw-40,100);
    x.restore();
   }
-  // Soft embossed vertical title & author name on spine
+  // Crisp embossed vertical title & author name on spine
   x.save();
   x.translate(ox+sw*0.5,oy+110);
   x.rotate(-Math.PI/2);
   x.fillStyle=sp.fg;
-  x.globalAlpha=0.78;
+  x.globalAlpha=0.94;
   x.font='bold 16px Georgia, "Times New Roman", serif';
   x.textAlign='center';x.textBaseline='middle';
   x.fillText(sp.title,0,-9);
-  x.globalAlpha=0.66;
+  x.globalAlpha=0.82;
   x.font='italic 11.5px Georgia, "Times New Roman", serif';
   x.fillText(sp.auth,0,12);
   x.restore();
-  // Small muted Roman volume numeral near foot of spine
+  // Roman volume numeral near foot of spine
   var nums=['I','II','III','IV','V','VI','VII','VIII'];
-  x.save();x.globalAlpha=0.56;
+  x.save();x.globalAlpha=0.80;
   x.fillStyle=sp.fg;x.font='bold 13.5px Georgia, serif';x.textAlign='center';x.textBaseline='middle';
   x.fillText(nums[i%8],ox+sw*0.5,oy+188);
   x.restore();
  }
- // Bottom strip (y=448..512): muted warm parchment layered page edges (prevents harsh bright diagonal edges)
- x.fillStyle='#c4b494';x.fillRect(0,448,1024,64);
- for(var py=450;py<512;py+=6){
-  x.fillStyle=py%12===0?'rgba(95,78,52,0.12)':'rgba(250,242,222,0.10)';
-  x.fillRect(0,py,1024,3.0);
+ // Bottom strip (y=448..512): warm cream parchment layered page edges
+ x.fillStyle='#d4c5a3';x.fillRect(0,448,1024,64);
+ for(var py=450;py<512;py+=5){
+  x.fillStyle=py%10===0?'rgba(95,78,52,0.16)':'rgba(255,248,228,0.14)';
+  x.fillRect(0,py,1024,2.2);
  }
  var t=new THREE.CanvasTexture(c);
  t.colorSpace=THREE.SRGBColorSpace;
@@ -3621,19 +3630,19 @@ function addParlorChair(woodParts,cushParts,brassParts,zPos,faceSign,yaw){
  var seatY=-1.52,floorY=-3.562,crestY=1.78;
  // Turned tapered front legs (from rug up to seat apron)
  [[-0.96,0.88],[0.96,0.88]].forEach(function(p){
-  var leg=new THREE.CylinderGeometry(0.096,0.060,seatY-floorY,10);
+  var leg=new THREE.CylinderGeometry(0.096,0.060,seatY-floorY,16);
   woodParts.push(place(leg,p[0],(seatY+floorY)*0.5,p[1]*faceSign));
   // Subtle turned foot pad collar
-  var foot=new THREE.CylinderGeometry(0.072,0.078,0.10,10);
+  var foot=new THREE.CylinderGeometry(0.072,0.078,0.10,16);
   woodParts.push(place(foot,p[0],floorY+0.05,p[1]*faceSign));
  });
  // Tall stately rear library chair stiles rising high above the tabletop (crest at y = +1.78!)
  [[-0.96,-0.88],[0.96,-0.88]].forEach(function(p){
-  var st=new THREE.CylinderGeometry(0.088,0.064,crestY-floorY,10);
+  var st=new THREE.CylinderGeometry(0.088,0.064,crestY-floorY,16);
   woodParts.push(place(st,p[0],(crestY+floorY)*0.5,p[1]*faceSign));
   // Turned walnut & brass finial acorn caps crowning the tall backrest posts
-  woodParts.push(place(new THREE.SphereGeometry(0.115,10,8),p[0],crestY+0.06,-0.88*faceSign));
-  brassParts.push(place(new THREE.SphereGeometry(0.062,8,6),p[0],crestY+0.19,-0.88*faceSign));
+  woodParts.push(place(new THREE.SphereGeometry(0.115,18,12),p[0],crestY+0.06,-0.88*faceSign));
+  brassParts.push(place(new THREE.SphereGeometry(0.062,14,10),p[0],crestY+0.19,-0.88*faceSign));
  });
  // Solid H-stretchers joining all 4 legs cleanly
  woodParts.push(place(new THREE.BoxGeometry(1.90,0.09,0.09),0,-2.86,0.88*faceSign));
@@ -3672,7 +3681,7 @@ function addParlorChair(woodParts,cushParts,brassParts,zPos,faceSign,yaw){
  crownShape.quadraticCurveTo(-0.22,1.98,-0.44,1.84);
  crownShape.quadraticCurveTo(-0.68,1.72,-0.94,1.72);
  crownShape.closePath();
- var crownGeo=new THREE.ExtrudeGeometry(crownShape,{depth:0.118,bevelEnabled:true,bevelThickness:0.016,bevelSize:0.012,bevelSegments:2,curveSegments:14});
+ var crownGeo=new THREE.ExtrudeGeometry(crownShape,{depth:0.118,bevelEnabled:true,bevelThickness:0.016,bevelSize:0.012,bevelSegments:3,curveSegments:22});
  crownGeo.translate(0,0,-0.059); // total Z span [-0.075..+0.075] -> [-0.955..-0.805]*faceSign
  var cUv=crownGeo.attributes.uv;
  for(var cui=0;cui<cUv.count;cui++)cUv.setXY(cui,0.25+cUv.getX(cui)*0.24,0.04+(cUv.getY(cui)-1.50)*0.40);
@@ -3715,7 +3724,7 @@ function addParlorChair(woodParts,cushParts,brassParts,zPos,faceSign,yaw){
    var rx=sx*(halfW-0.068);
    var bx0=rx/halfW;
    var rz=(-0.800+backPuff(bx0,by0))*faceSign;
-   brassParts.push(place(new THREE.SphereGeometry(0.026,6,4),rx,ry,rz));
+   brassParts.push(place(new THREE.SphereGeometry(0.026,12,8),rx,ry,rz));
   });
  });
 }
@@ -3741,12 +3750,12 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
  var wc=document.createElement('canvas');wc.width=1024;wc.height=1024;
  var wx=wc.getContext('2d');
  wx.scale(2,2);
- // Rich Venetian teal-sapphire plaster upper wall + honey-walnut carved wainscot paneling
+ // Rich twilight plum-slate plaster upper wall harmonizing with the rose twilight sky + honey-walnut wainscot
  var wg=wx.createLinearGradient(0,0,0,512);
- wg.addColorStop(0,'#1b2f4b');wg.addColorStop(0.32,'#284b6a');wg.addColorStop(0.56,'#3a647c');wg.addColorStop(0.59,'#8b5634');wg.addColorStop(1,'#4d2b18');
+ wg.addColorStop(0,'#231f3b');wg.addColorStop(0.32,'#3b3052');wg.addColorStop(0.56,'#564666');wg.addColorStop(0.59,'#8b5634');wg.addColorStop(1,'#4d2b18');
  wx.fillStyle=wg;wx.fillRect(0,0,512,512);
  for(var m=0;m<130;m++){
-  wx.fillStyle=m%3===0?'rgba(145,212,235,0.032)':m%3===1?'rgba(255,222,174,0.028)':'rgba(0,0,0,0.025)';
+  wx.fillStyle=m%3===0?'rgba(232,188,218,0.030)':m%3===1?'rgba(255,222,174,0.028)':'rgba(0,0,0,0.025)';
   wx.fillRect(frnd()*512,frnd()*304,26+frnd()*46,14+frnd()*24);
  }
  // Soft anti-aliased gilded decorative frieze & chair rail (no razor 1.5–2px aliasing steps!)
@@ -3765,9 +3774,10 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
  wx.fillStyle=railG;wx.fillRect(0,307,512,22);
  for(var p=0;p<4;p++){
   wx.fillStyle='#522f1c';wx.fillRect(18+p*124,344,96,152);
-  wx.strokeStyle='#9b663f';wx.lineWidth=5;wx.strokeRect(22+p*124,348,88,144);
-  wx.strokeStyle='rgba(201,154,86,0.68)';wx.lineWidth=2.8;wx.strokeRect(27+p*124,353,78,134);
-  wx.strokeStyle='#2c180d';wx.lineWidth=3.0;wx.strokeRect(31+p*124,357,70,126);
+  wx.lineJoin='round';
+  wx.strokeStyle='rgba(155,102,63,0.78)';wx.lineWidth=6.5;wx.strokeRect(22+p*124,348,88,144);
+  wx.strokeStyle='rgba(201,154,86,0.42)';wx.lineWidth=3.6;wx.strokeRect(27+p*124,353,78,134);
+  wx.strokeStyle='rgba(44,24,13,0.72)';wx.lineWidth=4.0;wx.strokeRect(31+p*124,357,70,126);
  }
  var wallTex=new THREE.CanvasTexture(wc);
  wallTex.wrapS=THREE.RepeatWrapping;wallTex.wrapT=THREE.ClampToEdgeWrapping;
@@ -3849,7 +3859,7 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
  var lx=[-5.2,5.2],lz=[-3.7,3.7];
  for(var li=0;li<2;li++){
   for(var lj=0;lj<2;lj++){
-   var lg=new THREE.CylinderGeometry(0.24,0.14,2.92,10);
+   var lg=new THREE.CylinderGeometry(0.24,0.14,2.92,18);
    lg.translate(lx[li],-2.14,lz[lj]);tableBaseParts.push(lg);
   }
  }
@@ -3874,33 +3884,56 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
  woodDecorParts.push((function(){var g=new THREE.BoxGeometry(7.2,0.38,1.25);g.translate(0,5.48,20.0);return g})());
  woodDecorParts.push((function(){var g=new THREE.BoxGeometry(0.14,7.0,0.16);g.translate(0,1.8,19.65);return g})());
  woodDecorParts.push((function(){var g=new THREE.BoxGeometry(5.6,0.14,0.16);g.translate(0,2.1,19.65);return g})());
- // Pleated velvet side drapes with soft tie-back waist framing both windows
- [[-3.70,-19.36,1,1.95,8.85],[-3.70,-19.36,-1,1.95,8.85],[-3.50,19.36,1,1.90,8.55],[-3.50,19.36,-1,1.90,8.55]].forEach(function(dr){
-  var baseX=dr[2]>0?dr[0]:-dr[0],zD=dr[1],dirOut=dr[2]>0?-1:1,cy=dr[3],h=dr[4];
-  for(var fl=0;fl<3;fl++){
-   var fg=new THREE.CylinderGeometry(0.18,0.23,h,10,8);
-   var fp=fg.attributes.position;
-   for(var fi=0;fi<fp.count;fi++){
-    var fy=fp.getY(fi);
-    var tWaist=(fy+h*0.5)/h;
-    var pinch=Math.exp(-Math.pow((tWaist-0.36)/0.22,2));
-    var fx=fp.getX(fi)*(1-pinch*0.26)+dirOut*pinch*0.24*(fl*0.35+0.4);
-    var fz=fp.getZ(fi)*0.56+Math.sin(tWaist*Math.PI*2)*0.03*(fl%2===0?1:-1);
-    fp.setXYZ(fi,fx,fy,fz);
+ // Tailored satin-brass curtain rods, wall rosettes, turned finials, hanging rings & plumb pleated velvet drapes (ZERO clipping!)
+ [[4.65,6.26,-19.22,3.08,-1],[4.42,5.90,19.22,2.88,1]].forEach(function(win){
+  var rx=win[0],ry=win[1],rz=win[2],innerEdge=win[3],zSign=win[4];
+  var wallZ=zSign<0?-19.58:19.58,bLen=Math.abs(rz-wallZ);
+  // Straight cylindrical brass rod with smooth 28-segment roundness
+  rodParts.push((function(){var g=new THREE.CylinderGeometry(0.082,0.082,rx*2,28);g.rotateZ(Math.PI/2);g.translate(0,ry,rz);return g})());
+  // Decorative collars + turned ball finials cleanly mounted at rod ends
+  [-1,1].forEach(function(side){
+   rodParts.push((function(){var g=new THREE.CylinderGeometry(0.105,0.105,0.08,24);g.rotateZ(Math.PI/2);g.translate(side*(rx+0.02),ry,rz);return g})());
+   rodParts.push((function(){var g=new THREE.SphereGeometry(0.145,22,16);g.translate(side*(rx+0.13),ry,rz);return g})());
+  });
+  // Round wall rosettes + cylindrical mounting brackets joining wall flush to rod
+  [-rx*0.66,rx*0.66].forEach(function(bx){
+   rodParts.push((function(){var g=new THREE.CylinderGeometry(0.18,0.18,0.05,24);g.rotateX(Math.PI/2);g.translate(bx,ry,wallZ-zSign*0.025);return g})());
+   rodParts.push((function(){var g=new THREE.CylinderGeometry(0.048,0.058,bLen,16);g.rotateX(Math.PI/2);g.translate(bx,ry,(rz+wallZ)*0.5);return g})());
+   rodParts.push((function(){var g=new THREE.TorusGeometry(0.098,0.022,12,24);g.rotateY(Math.PI/2);g.translate(bx,ry,rz);return g})());
+  });
+  // Two symmetric plumb velvet curtain panels hanging cleanly BELOW the rod on brass eyelet rings
+  var yTop=ry-0.115,yBot=-3.54,h=yTop-yBot,cy=(yTop+yBot)*0.5;
+  var nPleats=5,stepX=0.205;
+  [-1,1].forEach(function(side){
+   var waistAvgX=0,waistY=yBot+h*0.36;
+   for(var fl=0;fl<nPleats;fl++){
+    var pleatX=side*(innerEdge+fl*stepX);
+    // Brass hanging ring cleanly encircling the rod right above each pleat
+    rodParts.push((function(){var g=new THREE.TorusGeometry(0.118,0.018,12,24);g.rotateY(Math.PI/2);g.translate(pleatX,ry,rz);return g})());
+    // Short vertical eyelet clasp connecting bottom of brass ring into top hem of fabric
+    rodParts.push((function(){var g=new THREE.CylinderGeometry(0.020,0.024,0.070,12);g.translate(pleatX,ry-0.125,rz);return g})());
+    // Smooth 18x16 velvet pleat locked strictly plumb at the top header (tWaist=1 -> zero tilt/clipping!)
+    var fg=new THREE.CylinderGeometry(0.145,0.205,h,18,16);
+    var fp=fg.attributes.position;
+    for(var fi=0;fi<fp.count;fi++){
+     var fy=fp.getY(fi);
+     var tW=(fy+h*0.5)/h; // 0 = floor, 1 = top header under ring
+     // Smoothly lock top 18% completely vertical so fabric joins brass rings cleanly
+     var lockRaw=Math.max(0,Math.min(1,(1-tW)/0.22));
+     var lock=lockRaw*lockRaw*(3-2*lockRaw);
+     var pinch=Math.exp(-Math.pow((tW-0.36)/0.20,2))*lock;
+     var fx=fp.getX(fi)*(1-pinch*0.28)+side*pinch*(0.28-fl*0.045);
+     var fz=fp.getZ(fi)*(0.52+0.12*lock)+Math.sin(tW*Math.PI*2)*0.022*lock*(fl%2===0?1:-1);
+     fp.setXYZ(fi,fx,fy,fz);
+    }
+    fp.needsUpdate=true;fg.computeVertexNormals();
+    fg.translate(pleatX,cy,rz+(fl%2===1?0.028:-0.018));
+    drapeParts.push(fg);
+    waistAvgX+=pleatX+side*(0.28-fl*0.045);
    }
-   fp.needsUpdate=true;fg.computeVertexNormals();
-   fg.translate(baseX+dirOut*(fl-1)*0.27,cy,zD+(fl===1?0.05:0));
-   drapeParts.push(fg);
-  }
- });
- // Smooth satin-brushed brass curtain rods, brackets & finials above north & south windows
- [[4.65,6.22,-19.34],[4.42,5.88,19.34]].forEach(function(rd){
-  var rx=rd[0],ry=rd[1],rz=rd[2],wallZ=rz<0?-19.92:19.92,bLen=Math.abs(rz-wallZ);
-  rodParts.push((function(){var g=new THREE.CylinderGeometry(0.088,0.088,rx*2,20);g.rotateZ(Math.PI/2);g.translate(0,ry,rz);return g})());
-  rodParts.push((function(){var g=new THREE.SphereGeometry(0.135,16,12);g.translate(-rx-0.07,ry,rz);return g})());
-  rodParts.push((function(){var g=new THREE.SphereGeometry(0.135,16,12);g.translate(rx+0.07,ry,rz);return g})());
-  [-rx*0.62,rx*0.62].forEach(function(bx){
-   rodParts.push((function(){var g=new THREE.BoxGeometry(0.14,0.22,bLen);g.translate(bx,ry,(rz+wallZ)*0.5);return g})());
+   // Subtle satin-brass tie-back band neatly cradling the gathered waist of each curtain panel
+   waistAvgX/=nPleats;
+   rodParts.push((function(){var g=new THREE.TorusGeometry(0.42,0.024,10,24);g.rotateX(Math.PI/2);g.scale(1.05,1,0.44);g.translate(waistAvgX,waistY,rz);return g})());
   });
  });
 
@@ -4052,8 +4085,13 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
 
  // ====== CLASSIC SINGLE-SIDED PURE MECHANICAL ANALOG TOURNAMENT CHESS CLOCK (ZERO Z-fighting, ZERO digital screen!) ======
  var clkX=-5.22,clkHalfZ=0.82,clkBaseY=-0.11,clkTopY=0.62,clkBackX=-0.34,clkBotFrontX=0.38,clkTopFrontX=0.14;
- // Molded mahogany base plinth resting flush on tabletop (y = -0.19)
- clockWoodParts.push((function(){var g=new THREE.BoxGeometry(0.84,0.08,1.78);g.translate(clkX+0.02,-0.15,0);return g})());
+ // Molded beveled mahogany base plinth resting flush on tabletop (y = -0.19)
+ function makeBevelSlab(w,h,d,cx,cy,cz){
+  var s=new THREE.Shape();s.moveTo(-w*0.5,-h*0.5);s.lineTo(w*0.5,-h*0.5);s.lineTo(w*0.5,h*0.5);s.lineTo(-w*0.5,h*0.5);s.closePath();
+  var g=new THREE.ExtrudeGeometry(s,{depth:d,bevelEnabled:true,bevelThickness:0.014,bevelSize:0.014,bevelSegments:3});
+  g.translate(cx,cy,cz-d*0.5);return g;
+ }
+ clockWoodParts.push(makeBevelSlab(0.81,0.056,1.75,clkX+0.02,-0.15,0));
  // Single-sided classic wedge cabinet: flat solid mahogany back (-X), gentle 18.5° tilted front face (+X) toward board!
  var clkShape=new THREE.Shape();
  clkShape.moveTo(clkBackX,clkBaseY);
@@ -4061,11 +4099,11 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
  clkShape.lineTo(clkTopFrontX,clkTopY);
  clkShape.lineTo(clkBackX,clkTopY);
  clkShape.closePath();
- var clkBody=new THREE.ExtrudeGeometry(clkShape,{depth:clkHalfZ*2,bevelEnabled:true,bevelThickness:0.022,bevelSize:0.018,bevelSegments:4});
+ var clkBody=new THREE.ExtrudeGeometry(clkShape,{depth:clkHalfZ*2,bevelEnabled:true,bevelThickness:0.022,bevelSize:0.018,bevelSegments:5});
  clkBody.translate(clkX,0,-clkHalfZ);
  clockWoodParts.push(clkBody);
- // Clean top cornice cap bar supporting the brass plungers
- clockWoodParts.push((function(){var g=new THREE.BoxGeometry(0.56,0.045,1.72);g.translate(clkX-0.09,clkTopY+0.022,0);return g})());
+ // Clean beveled top cornice cap bar supporting the brass plungers
+ clockWoodParts.push(makeBevelSlab(0.53,0.024,1.69,clkX-0.09,clkTopY+0.022,0));
 
  // Exact front sloped face math: dial sits strictly proud of wood bevel with ZERO Z-fighting!
  var clkSlopeAng=Math.atan2(clkBotFrontX-clkTopFrontX,clkTopY-clkBaseY); // ~0.317 rad (~18.2°)
@@ -4084,8 +4122,8 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
   dg.rotateZ(clkSlopeAng);
   dg.translate(clkX+clkFaceFrontX+nxClk*0.036,clkFaceY+nyClk*0.036,zOff);
   dialParts.push(dg);
-  // Hollow satin-brushed brass Torus bezel (NO solid disk behind dial -> ZERO Z-fighting & smooth rim!)
-  var rg=new THREE.TorusGeometry(bezelR,0.020,10,32);
+  // Hollow satin-brushed brass Torus bezel (64x18 segments = perfectly smooth circular rim at any zoom!)
+  var rg=new THREE.TorusGeometry(bezelR,0.022,18,64);
   rg.rotateY(Math.PI/2);
   rg.rotateZ(clkSlopeAng);
   rg.translate(clkX+clkFaceFrontX+nxClk*0.042,clkFaceY+nyClk*0.042,zOff);
@@ -4111,8 +4149,8 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
  var hrTex=makeHandTex(96,256,function(hx,w,h){
   function px(x){return (x+0.030)/0.060*w;}
   function py(y){return (1-(y+0.034)/0.172)*h;}
-  hx.fillStyle='#140e09';
-  hx.shadowColor='rgba(20,14,9,0.55)';hx.shadowBlur=2.2;
+  hx.fillStyle='#1a120b';
+  hx.shadowColor='rgba(20,14,9,0.52)';hx.shadowBlur=3.4;
   hx.beginPath();
   hx.moveTo(px(-0.014),py(-0.026));hx.lineTo(px(-0.011),py(0.070));hx.lineTo(px(-0.020),py(0.088));
   hx.lineTo(px(0),py(0.130));hx.lineTo(px(0.020),py(0.088));hx.lineTo(px(0.011),py(0.070));hx.lineTo(px(0.014),py(-0.026));
@@ -4123,8 +4161,8 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
  var minTex=makeHandTex(64,256,function(hx,w,h){
   function px(x){return (x+0.022)/0.044*w;}
   function py(y){return (1-(y+0.042)/0.256)*h;}
-  hx.fillStyle='#140e09';
-  hx.shadowColor='rgba(20,14,9,0.55)';hx.shadowBlur=2.2;
+  hx.fillStyle='#1a120b';
+  hx.shadowColor='rgba(20,14,9,0.52)';hx.shadowBlur=3.4;
   hx.beginPath();
   hx.moveTo(px(-0.011),py(-0.034));hx.lineTo(px(-0.008),py(0.160));hx.lineTo(px(0),py(0.204));
   hx.lineTo(px(0.008),py(0.160));hx.lineTo(px(0.011),py(-0.034));
@@ -4136,11 +4174,11 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
   function px(x){return (x+0.016)/0.032*w;}
   function py(y){return (1-(y+0.050)/0.276)*h;}
   hx.fillStyle='#ffffff';
-  hx.shadowColor='rgba(255,255,255,0.45)';hx.shadowBlur=2.4;
+  hx.shadowColor='rgba(255,255,255,0.48)';hx.shadowBlur=3.6;
   hx.beginPath();
-  hx.moveTo(px(-0.0068),py(-0.042));hx.lineTo(px(-0.0046),py(0.216));
+  hx.moveTo(px(-0.0080),py(-0.042));hx.lineTo(px(-0.0062),py(0.216));
   hx.lineTo(px(0),py(0.224));
-  hx.lineTo(px(0.0046),py(0.216));hx.lineTo(px(0.0068),py(-0.042));
+  hx.lineTo(px(0.0062),py(0.216));hx.lineTo(px(0.0080),py(-0.042));
   hx.closePath();hx.fill();
   hx.beginPath();hx.arc(px(0),py(0),w*0.26,0,Math.PI*2);hx.fill();
  });
@@ -4149,7 +4187,7 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
   function px(x){return (x+0.018)/0.056*w;}
   function py(y){return (1-(y+0.076)/0.084)*h;}
   hx.fillStyle='#c82218';
-  hx.shadowColor='rgba(200,34,24,0.45)';hx.shadowBlur=2.0;
+  hx.shadowColor='rgba(200,34,24,0.45)';hx.shadowBlur=3.0;
   hx.beginPath();
   hx.moveTo(px(0),py(0));hx.lineTo(px(0.032),py(-0.008));hx.lineTo(px(0.010),py(-0.066));hx.lineTo(px(-0.010),py(-0.052));
   hx.closePath();hx.fill();
@@ -4187,20 +4225,20 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
  // Authentic mahogany rear side (-X): subtle recessed brass maker's plaque & brass key-winding rings (NO rear dials!)
  var bkPlate=new THREE.BoxGeometry(0.016,0.16,0.56);bkPlate.translate(clkX+clkBackX-0.026,0.30,0);accParts.push(bkPlate);
  [-0.40,0.40].forEach(function(kz){
-  var kr=new THREE.TorusGeometry(0.068,0.011,8,18);
+  var kr=new THREE.TorusGeometry(0.068,0.011,12,24);
   kr.rotateY(Math.PI/2);kr.translate(clkX+clkBackX-0.028,0.12,kz);accParts.push(kr);
  });
 
  // Brass plunger collars seated on top cornice + separate animated brass plungers
  [-0.40,0.40].forEach(function(pz){
-  accParts.push((function(){var g=new THREE.CylinderGeometry(0.105,0.120,0.024,16);g.translate(clkX-0.09,clkTopY+0.056,pz);return g})());
+  accParts.push((function(){var g=new THREE.CylinderGeometry(0.105,0.120,0.024,22);g.translate(clkX-0.09,clkTopY+0.056,pz);return g})());
  });
- var plGeo=new THREE.CylinderGeometry(0.072,0.072,0.100,14);
+ var plGeo=new THREE.CylinderGeometry(0.072,0.072,0.100,20);
  var plungerB=new THREE.Mesh(plGeo,brassMat);plungerB.position.set(clkX-0.09,clkTopY+0.072,-0.40);plungerB.matrixAutoUpdate=false;plungerB.updateMatrix();scene.add(plungerB);
  var plungerW=new THREE.Mesh(plGeo,brassMat);plungerW.position.set(clkX-0.09,clkTopY+0.112,0.40);plungerW.matrixAutoUpdate=false;plungerW.updateMatrix();scene.add(plungerW);
 
  // Turned oak coaster with subtle lip (right x=5.25, z=-1.85)
- woodDecorParts.push((function(){var g=new THREE.CylinderGeometry(0.42,0.44,0.04,20);g.translate(5.25,-0.17,-1.85);return g})());
+ woodDecorParts.push((function(){var g=new THREE.CylinderGeometry(0.42,0.44,0.04,32);g.translate(5.25,-0.17,-1.85);return g})());
  // Hollow turned ceramic coffee mug (real interior cavity, rounded lip, foot ring & smooth TubeGeometry handle!)
  var mugProf=[
   new THREE.Vector2(0,-0.15),
@@ -4222,7 +4260,7 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
   new THREE.Vector3(5.57,-0.045,-1.85),
   new THREE.Vector3(5.44,-0.055,-1.85)
  ]);
- ceramicParts.push(new THREE.TubeGeometry(hCurve,14,0.028,8,false));
+ ceramicParts.push(new THREE.TubeGeometry(hCurve,22,0.028,12,false));
  // Living animated hot espresso shader (swirling crema, subtle convection ripple, meniscus rim & fixed gliding highlight!)
  var espressoTex=makeEspressoTex();
  var coffeeMat=new THREE.ShaderMaterial({
@@ -4324,9 +4362,16 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
  var skyRTs=[skyRTN,skyRTS];
  function makeRawSkyMat(tex){
   return new THREE.ShaderMaterial({
-   uniforms:{uMap:{value:tex}},
+   uniforms:{uMap:{value:tex},uToLinear:{value:0.0}},
    vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-   fragmentShader:'precision mediump float;uniform sampler2D uMap;varying vec2 vUv;void main(){gl_FragColor=texture2D(uMap,vUv);}',
+   fragmentShader:[
+    'precision mediump float;uniform sampler2D uMap;uniform float uToLinear;varying vec2 vUv;',
+    'void main(){',
+    'vec3 c=texture2D(uMap,vUv).rgb;',
+    // Exact polynomial sRGB->linear when rendering through the ACES+sRGB FXAA pass (zero double-gamma, zero pow()!)
+    'vec3 lin=c*(c*(c*0.305306011+0.682171111)+0.012522878)*0.52;',
+    'gl_FragColor=vec4(mix(c,lin,uToLinear),1.0);}'
+   ].join('\n'),
    depthWrite:false,fog:false
   });
  }
@@ -4533,6 +4578,14 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
  addMidnightWindow(-1,skyMatN,cloudTexN,6.0,7.5,1.9,true);
  addMidnightWindow(1,skyMatS,cloudTexS,5.6,7.0,1.8,false);
 
+ // Soft rose twilight light-wrap glow inside both window reveals (softens mullion contrast & adds atmospheric depth)
+ var winGlowTex=makeGlowHaloTex('rgba(248,196,226,0.40)','rgba(208,136,198,0.12)');
+ var winGlowMat=new THREE.MeshBasicMaterial({map:winGlowTex,transparent:true,opacity:0.10,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.FrontSide});
+ [[-19.50,0,7.8,9.2,1.9],[19.50,Math.PI,7.4,8.6,1.8]].forEach(function(wg){
+  var wm=new THREE.Mesh(new THREE.PlaneGeometry(wg[2],wg[3]),winGlowMat);
+  wm.rotation.y=wg[1];wm.position.set(0,wg[4],wg[0]);wm.renderOrder=1;wm.matrixAutoUpdate=false;wm.updateMatrix();scene.add(wm);
+ });
+
  // Grounded parlor wall sconces with brass backplates, swan-neck arms, backlit silk shades & soft golden glow halos
  var sconceHaloTex=makeGlowHaloTex('rgba(255,222,150,0.52)','rgba(255,162,76,0.18)');
  var sconceHaloMat=new THREE.MeshBasicMaterial({map:sconceHaloTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.FrontSide});
@@ -4540,10 +4593,10 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
  for(var si=-1;si<=1;si+=2){
   var wxPos=si*19.85,armDir=-si;
   [-4.6,4.6].forEach(function(sz){
-   accParts.push((function(){var g=new THREE.CylinderGeometry(0.28,0.28,0.08,14);g.rotateZ(Math.PI/2);g.translate(wxPos,2.85,sz);return g})());
+   accParts.push((function(){var g=new THREE.CylinderGeometry(0.28,0.28,0.08,24);g.rotateZ(Math.PI/2);g.translate(wxPos,2.85,sz);return g})());
    accParts.push((function(){var g=new THREE.BoxGeometry(0.46,0.07,0.07);g.translate(wxPos+armDir*0.24,2.85,sz);return g})());
-   accParts.push((function(){var g=new THREE.CylinderGeometry(0.08,0.14,0.26,10);g.translate(wxPos+armDir*0.44,3.0,sz);return g})());
-   shadeParts.push((function(){var g=new THREE.CylinderGeometry(0.24,0.44,0.62,14,1,true);g.translate(wxPos+armDir*0.44,3.44,sz);return g})());
+   accParts.push((function(){var g=new THREE.CylinderGeometry(0.08,0.14,0.26,16);g.translate(wxPos+armDir*0.44,3.0,sz);return g})());
+   shadeParts.push((function(){var g=new THREE.CylinderGeometry(0.24,0.44,0.62,24,1,true);g.translate(wxPos+armDir*0.44,3.44,sz);return g})());
    var hg=new THREE.PlaneGeometry(4.8,4.8);
    hg.rotateY(si>0?-Math.PI/2:Math.PI/2);
    hg.translate(wxPos+armDir*0.18,3.42,sz);
@@ -4578,9 +4631,9 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
 
  // Cozy beeswax taper candle in a turned brass chamberstick that burns down & melts completely into a wax pool
  var cndX=5.20,cndZ=2.25,cndBaseY=-0.055,cndH=0.52;
- accParts.push((function(){var g=new THREE.CylinderGeometry(0.28,0.34,0.06,18);g.translate(cndX,-0.16,cndZ);return g})());
- accParts.push((function(){var g=new THREE.CylinderGeometry(0.08,0.16,0.12,14);g.translate(cndX,-0.08,cndZ);return g})());
- accParts.push((function(){var g=new THREE.TorusGeometry(0.09,0.018,8,14);g.translate(cndX+0.27,-0.10,cndZ);return g})());
+ accParts.push((function(){var g=new THREE.CylinderGeometry(0.28,0.34,0.06,28);g.translate(cndX,-0.16,cndZ);return g})());
+ accParts.push((function(){var g=new THREE.CylinderGeometry(0.08,0.16,0.12,24);g.translate(cndX,-0.08,cndZ);return g})());
+ accParts.push((function(){var g=new THREE.TorusGeometry(0.09,0.018,12,24);g.translate(cndX+0.27,-0.10,cndZ);return g})());
  var candleWaxMat=new THREE.MeshStandardMaterial({color:0xf4e8c8,roughness:0.42,metalness:0.0,emissive:0x4a2406,emissiveIntensity:0.28});
  var waxParts=[];
  var waxShaft=new THREE.CylinderGeometry(0.056,0.064,cndH,16);waxShaft.translate(0,cndH*0.5,0);waxParts.push(waxShaft);
@@ -4825,7 +4878,7 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
 
  // Glazed turquoise-emerald potted parlor fern sitting flush on the North window sill (adds lively organic green!)
  var potMat=new THREE.MeshStandardMaterial({color:0x1b7a78,roughness:0.40,metalness:0.04,envMap:envTex,envMapIntensity:0.36});
- var potGeo=new THREE.LatheGeometry([new THREE.Vector2(0,0),new THREE.Vector2(0.32,0),new THREE.Vector2(0.42,0.58),new THREE.Vector2(0.46,0.68),new THREE.Vector2(0.40,0.70),new THREE.Vector2(0.36,0.56),new THREE.Vector2(0,0.56)],14);
+ var potGeo=new THREE.LatheGeometry([new THREE.Vector2(0,0),new THREE.Vector2(0.32,0),new THREE.Vector2(0.42,0.58),new THREE.Vector2(0.46,0.68),new THREE.Vector2(0.40,0.70),new THREE.Vector2(0.36,0.56),new THREE.Vector2(0,0.56)],28);
  potGeo.translate(-2.05,-1.85,-19.62);
  var potMesh=new THREE.Mesh(potGeo,potMat);potMesh.matrixAutoUpdate=false;potMesh.updateMatrix();scene.add(potMesh);
  var leafParts=[];
@@ -4869,9 +4922,9 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
   dlx.fillStyle=dgrad;dlx.fillRect(ox,0,256,256);
   // Softened outer chapter rim & mip-friendly railway minute track
   dlx.lineCap='round';
-  dlx.strokeStyle=active?'#7a4c12':'#3d2b1b';dlx.lineWidth=9.0;dlx.beginPath();dlx.arc(cx,cy,118,0,Math.PI*2);dlx.stroke();
-  dlx.strokeStyle='rgba(36,24,15,0.78)';dlx.lineWidth=4.0;dlx.beginPath();dlx.arc(cx,cy,106,0,Math.PI*2);dlx.stroke();
-  dlx.strokeStyle='rgba(36,24,15,0.72)';dlx.lineWidth=3.6;dlx.beginPath();dlx.arc(cx,cy,98,0,Math.PI*2);dlx.stroke();
+  dlx.strokeStyle=active?'#7a501a':'#453121';dlx.lineWidth=9.6;dlx.beginPath();dlx.arc(cx,cy,118,0,Math.PI*2);dlx.stroke();
+  dlx.strokeStyle='rgba(44,30,19,0.72)';dlx.lineWidth=4.2;dlx.beginPath();dlx.arc(cx,cy,106,0,Math.PI*2);dlx.stroke();
+  dlx.strokeStyle='rgba(44,30,19,0.66)';dlx.lineWidth=3.8;dlx.beginPath();dlx.arc(cx,cy,98,0,Math.PI*2);dlx.stroke();
   // 60 smooth minute ticks + 12 bold hour ticks
   for(var mn=0;mn<60;mn++){
    var ma=mn*Math.PI/30;
@@ -4879,8 +4932,8 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
    dlx.beginPath();
    dlx.moveTo(cx+Math.sin(ma)*rIn,cy-Math.cos(ma)*rIn);
    dlx.lineTo(cx+Math.sin(ma)*106,cy-Math.cos(ma)*106);
-   dlx.lineWidth=(mn%5===0)?6.8:3.3;
-   dlx.strokeStyle=(mn%5===0)?'#1d130b':'rgba(28,19,11,0.78)';dlx.stroke();
+   dlx.lineWidth=(mn%5===0)?6.8:3.5;
+   dlx.strokeStyle=(mn%5===0)?'#24180f':'rgba(36,24,15,0.74)';dlx.stroke();
   }
   // Balanced high-contrast serif Arabic numerals 1..12
   dlx.fillStyle='#181009';
@@ -4972,7 +5025,7 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
  var bookMat=new THREE.MeshStandardMaterial({map:bookSpineAtlas,roughness:0.86,metalness:0.01});
  var ceramicMat=new THREE.MeshStandardMaterial({color:0xebe3d3,roughness:0.34,metalness:0.02,envMap:envTex,envMapIntensity:0.52});
  var dialMat=new THREE.MeshBasicMaterial({map:clockTex,toneMapped:true});
- var clockBezelMat=new THREE.MeshStandardMaterial({color:0xcfaa5a,metalness:0.70,roughness:0.42,envMap:envTex,envMapIntensity:0.68});
+ var clockBezelMat=new THREE.MeshStandardMaterial({color:0xcfaa5a,metalness:0.66,roughness:0.46,envMap:envTex,envMapIntensity:0.48});
  var rodBrassMat=new THREE.MeshStandardMaterial({color:0xcfa958,metalness:0.62,roughness:0.48,envMap:envTex,envMapIntensity:0.52});
  var shadeMat=new THREE.MeshBasicMaterial({map:makeShadeTex(),side:THREE.DoubleSide});
  function addStatic(geos,mat){var m=new THREE.Mesh(weldToIndexedGeo(mergeBufferGeos(geos)),mat);m.castShadow=false;m.receiveShadow=false;m.matrixAutoUpdate=false;m.updateMatrix();scene.add(m);geos.forEach(function(g){g.dispose()});return m;}
@@ -4988,7 +5041,7 @@ function buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTe
  addStatic(dialParts,dialMat);
  addStatic(drapeParts,drapeMat);
  addStatic(shadeParts,shadeMat);
- return{tableTop:tableTop,tableBase:tableBase,skyGroup:skyGroup,northSkyGroup:northSkyGroup,southSkyGroup:southSkyGroup,skyRTs:skyRTs,starMat:starMat,auroraMats:auroraMats,shootMesh:shootMesh,shootMat:shootMat,candleFlame:candleFlame,candleFlameMat:candleFlameMat,candleHalo:candleHalo,candleHaloMat:candleHaloMat,candleHit:candleHit,candleFxPtsMat:candleFxPtsMat,updateCandle:updateCandle,updateCandleRespawn:updateCandleRespawn,cloudTexN:cloudTexN,cloudTexS:cloudTexS,moonMesh:moonMesh,steamMat:steamMat,shadeMat:shadeMat,coffeeMat:coffeeMat,updateClockVisuals:updateClockVisuals};
+ return{tableTop:tableTop,tableBase:tableBase,skyGroup:skyGroup,northSkyGroup:northSkyGroup,southSkyGroup:southSkyGroup,skyRTs:skyRTs,skyMatN:skyMatN,skyMatS:skyMatS,starMat:starMat,auroraMats:auroraMats,shootMesh:shootMesh,shootMat:shootMat,candleFlame:candleFlame,candleFlameMat:candleFlameMat,candleHalo:candleHalo,candleHaloMat:candleHaloMat,candleHit:candleHit,candleFxPtsMat:candleFxPtsMat,updateCandle:updateCandle,updateCandleRespawn:updateCandleRespawn,cloudTexN:cloudTexN,cloudTexS:cloudTexS,moonMesh:moonMesh,steamMat:steamMat,shadeMat:shadeMat,coffeeMat:coffeeMat,updateClockVisuals:updateClockVisuals};
 }
 const THEME_3D={
  green:{light:['#ecefd4','#d4dbb6','#f7f9eb'],dark:['#6b924d','#517238','#83aa62'],frame:['#4a2c18','#2a160c','#6e4527'],table:['#593722','#382012','#7c5033'],sub:0x16120c,fog:0x16130f,trim:0xdfb962},
@@ -5008,15 +5061,135 @@ function build3D(){
  var dpr=baseMaxDpr;
  var renderer=new THREE.WebGLRenderer({canvas:cv,alpha:false,antialias:!swGl,stencil:false,powerPreference:'high-performance'});
  var weakGpu=!swGl&&detectWeakMobileGPU(renderer);
- if(weakGpu&&baseMaxDpr>1.65){baseMaxDpr=1.65;dpr=baseMaxDpr;}
+ // Unlock sharper native resolution on HiDPI displays while keeping Redmi Note 13 comfortably within budget
+ if(!swGl&&!LOWFX){
+  var hiCap=IS_IOS?2.0:(weakGpu?2.0:2.5);
+  baseMaxDpr=Math.min(hiCap,window.devicePixelRatio||1);
+  dpr=baseMaxDpr;
+ }
  renderer.setPixelRatio(dpr);
  renderer.outputColorSpace=THREE.SRGBColorSpace;
  renderer.toneMapping=THREE.ACESFilmicToneMapping;
  renderer.toneMappingExposure=1.12;
  renderer.shadowMap.enabled=hiDetail;
  if(hiDetail){renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;}
+ var isGL2=!!(renderer.capabilities&&renderer.capabilities.isWebGL2);
+ var useAA=!swGl;
+ var aaRT=null,fxaaScene=null,fxaaCam=null,fxaaGeo=null,fxaaMat=null,_aaBufSz=new THREE.Vector2();
+ if(useAA){
+  try{
+   var glAA=renderer.getContext();
+   var hasHF=isGL2&&!!(renderer.extensions.get('EXT_color_buffer_float')||renderer.extensions.get('EXT_color_buffer_half_float'));
+   var maxSamp=isGL2?(glAA.getParameter(glAA.MAX_SAMPLES)||0):0;
+   // Cascade MSAA samples cleanly (4x -> 2x -> 0x) so mobile drivers never drop to 0x silently!
+   var tryList=isGL2?[
+    [hasHF?THREE.HalfFloatType:THREE.UnsignedByteType,Math.min(4,maxSamp)],
+    [hasHF?THREE.HalfFloatType:THREE.UnsignedByteType,Math.min(2,maxSamp)],
+    [hasHF?THREE.HalfFloatType:THREE.UnsignedByteType,0],
+    [THREE.UnsignedByteType,0]
+   ]:[[THREE.UnsignedByteType,0]];
+   for(var ti=0;ti<tryList.length;ti++){
+    var tType=tryList[ti][0],tSamp=tryList[ti][1];
+    if(ti>0&&tType===tryList[ti-1][0]&&tSamp===tryList[ti-1][1])continue;
+    var aaOpts={minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:true,stencilBuffer:false,generateMipmaps:false,type:tType};
+    if(tSamp>0)aaOpts.samples=tSamp;
+    var cand=new THREE.WebGLRenderTarget(2,2,aaOpts);
+    cand.texture.colorSpace=THREE.NoColorSpace;
+    renderer.setRenderTarget(cand);
+    var fbOk=glAA.checkFramebufferStatus(glAA.FRAMEBUFFER)===glAA.FRAMEBUFFER_COMPLETE;
+    renderer.setRenderTarget(null);
+    if(fbOk){aaRT=cand;break;}
+    cand.dispose();
+   }
+   if(!aaRT)useAA=false;
+  }catch(e){aaRT=null;useAA=false;}
+ }
+ if(useAA&&aaRT){
+  fxaaScene=new THREE.Scene();
+  fxaaCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+  fxaaGeo=new THREE.BufferGeometry();
+  fxaaGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-1,-1,0,3,-1,0,-1,3,0]),3));
+  fxaaMat=new THREE.ShaderMaterial({
+   uniforms:{
+    uTex:{value:aaRT.texture},
+    uInvRes:{value:new THREE.Vector2(1/1280,1/720)},
+    uExpScale:{value:renderer.toneMappingExposure/0.6}
+   },
+   vertexShader:'varying vec2 vUv;void main(){vUv=position.xy*0.5+0.5;gl_Position=vec4(position.xy,0.0,1.0);}',
+   fragmentShader:[
+    '#ifdef GL_FRAGMENT_PRECISION_HIGH',
+    'precision highp float;',
+    '#else',
+    'precision mediump float;',
+    '#endif',
+    'uniform sampler2D uTex;uniform vec2 uInvRes;uniform float uExpScale;varying vec2 vUv;',
+    'vec3 acesTone(vec3 x){',
+    'x*=uExpScale;',
+    'vec3 a=x*(x+0.0245786)-0.000090537;',
+    'vec3 b=x*(0.983729*x+0.4329510)+0.238081;',
+    'return clamp(a/b,0.0,1.0);}',
+    'vec3 linToSrgb(vec3 c){',
+    'c=clamp(c,0.0,1.0);',
+    'vec3 s1=sqrt(c);vec3 s2=sqrt(s1);',
+    'return clamp(0.585122381*s1+0.783140355*s2-0.368262736*sqrt(s2),0.0,1.0);}',
+    // Firefly-safe perceptual HDR luma in 2 ops (avoids 13x ACES + 39x sqrt per pixel!)
+    'float lumaHDR(vec3 c){c=max(c,0.0);return sqrt(dot(c/(c+1.0),vec3(0.299,0.587,0.114)));}',
+    'float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715))));}',
+    'void main(){',
+    'vec2 px=uInvRes;',
+    'vec3 linM=texture2D(uTex,vUv).rgb;',
+    'vec3 linN=texture2D(uTex,vUv+vec2(0.0,px.y)).rgb;',
+    'vec3 linS=texture2D(uTex,vUv-vec2(0.0,px.y)).rgb;',
+    'vec3 linE=texture2D(uTex,vUv+vec2(px.x,0.0)).rgb;',
+    'vec3 linW=texture2D(uTex,vUv-vec2(px.x,0.0)).rgb;',
+    'float lM=lumaHDR(linM);',
+    'float lN=lumaHDR(linN),lS=lumaHDR(linS),lE=lumaHDR(linE),lW=lumaHDR(linW);',
+    'float lMin=min(lM,min(min(lN,lS),min(lE,lW)));',
+    'float lMax=max(lM,max(max(lN,lS),max(lE,lW)));',
+    'float lRange=lMax-lMin;',
+    'vec3 linOut;',
+    // Sweet-spot HQ FXAA 3.11 threshold catches board rim, clock bezel & tilted books WITHOUT smearing interiors!
+    'if(lRange>max(0.032,lMax*0.082)){',
+    ' vec3 linNW=texture2D(uTex,vUv+vec2(-px.x,px.y)).rgb;',
+    ' vec3 linNE=texture2D(uTex,vUv+vec2(px.x,px.y)).rgb;',
+    ' vec3 linSW=texture2D(uTex,vUv+vec2(-px.x,-px.y)).rgb;',
+    ' vec3 linSE=texture2D(uTex,vUv+vec2(px.x,-px.y)).rgb;',
+    ' float lNW=lumaHDR(linNW),lNE=lumaHDR(linNE),lSW=lumaHDR(linSW),lSE=lumaHDR(linSE);',
+    ' vec2 dir;',
+    ' dir.x=-((lNW+lNE)-(lSW+lSE));',
+    ' dir.y= ((lNW+lSW)-(lNE+lSE));',
+    ' float dirReduce=max((lNW+lNE+lSW+lSE)*(0.25*0.125),1.0/128.0);',
+    ' float rcpDirMin=1.0/(min(abs(dir.x),abs(dir.y))+dirReduce);',
+    ' dir=clamp(dir*rcpDirMin,vec2(-6.0),vec2(6.0))*px;',
+    ' vec3 rgbA=0.5*(texture2D(uTex,vUv+dir*(1.0/3.0-0.5)).rgb+texture2D(uTex,vUv+dir*(2.0/3.0-0.5)).rgb);',
+    ' vec3 rgbB=rgbA*0.5+0.25*(texture2D(uTex,vUv+dir*-0.5).rgb+texture2D(uTex,vUv+dir*0.5).rgb);',
+    ' float lB=lumaHDR(rgbB);',
+    // Output pure smoothed edge pixel (ZERO re-sharpening on detected stair-steps!)
+    ' linOut=(lB<lMin||lB>lMax)?rgbA:rgbB;',
+    '}else{',
+    // Zero-extra-tap CAS (Contrast-Adaptive Sharpening) strictly on flat/text/grain interiors!
+    ' vec3 avg4=(linN+linS+linE+linW)*0.25;',
+    ' vec3 mn4=min(linM,min(min(linN,linS),min(linE,linW)));',
+    ' vec3 mx4=max(linM,max(max(linN,linS),max(linE,linW)));',
+    ' float amp=clamp(1.0/(1.0+lRange*2.5),0.25,1.0)*0.26;',
+    ' linOut=clamp(linM+(linM-avg4)*amp,mn4,mx4);',
+    '}',
+    // Tone-map & encode sRGB EXACTLY ONCE per pixel (massive mobile GPU speedup!)
+    'vec3 col=linToSrgb(acesTone(linOut));',
+    'float vd=length((vUv-0.5)*vec2(1.15,1.25));',
+    'col*=1.0-smoothstep(0.58,1.32,vd)*0.11;',
+    // Fast Interleaved Gradient Noise dither (zero sin(), smoother anti-banding)
+    'col+=(ign(gl_FragCoord.xy)-0.5)/255.0;',
+    'gl_FragColor=vec4(clamp(col,0.0,1.0),1.0);}'
+   ].join('\n'),
+   depthTest:false,depthWrite:false,fog:false
+  });
+  var fxaaMesh=new THREE.Mesh(fxaaGeo,fxaaMat);
+  fxaaMesh.frustumCulled=false;fxaaMesh.matrixAutoUpdate=false;
+  fxaaScene.add(fxaaMesh);
+ }
  var maxAniso=1;
- try{maxAniso=Math.min(weakGpu?4:8,renderer.capabilities.getMaxAnisotropy()||1)}catch(e){}
+ try{maxAniso=Math.min(8,renderer.capabilities.getMaxAnisotropy()||1)}catch(e){}
  var scene=new THREE.Scene();
  var th0=THEME_3D[S.theme]||THEME_3D.green;
  scene.background=new THREE.Color(th0.fog);
@@ -5033,10 +5206,10 @@ function build3D(){
  sun.position.set(5.5,11.5,4.8);
  sun.castShadow=hiDetail;
  if(hiDetail){
-  var shSz=weakGpu?768:1024;
+  var shSz=weakGpu?768:1536;
   sun.shadow.mapSize.set(shSz,shSz);
   var sc=sun.shadow.camera;sc.left=-5.6;sc.right=5.6;sc.top=5.6;sc.bottom=-5.6;sc.near=2;sc.far=26;
-  sun.shadow.bias=-0.0002;sun.shadow.normalBias=0.018;sun.shadow.radius=weakGpu?2.8:3.2;
+  sun.shadow.bias=-0.0002;sun.shadow.normalBias=0.018;sun.shadow.radius=weakGpu?3.4:4.0;
  }
  sun.matrixAutoUpdate=false;sun.updateMatrix();scene.add(sun);
  // Soft pearlescent rose-lavender moonlight rim matching both twilight windows + cozy warm candle/sconce fill
@@ -5067,6 +5240,10 @@ function build3D(){
  var subMat=new THREE.MeshStandardMaterial({color:tt0.spec.sub,roughness:0.85});
  var brassMat=new THREE.MeshStandardMaterial({color:tt0.spec.trim,metalness:0.84,roughness:0.34,envMap:envTex,envMapIntensity:0.86});
  var roomRes=buildStudyRoom(renderer,scene,hiDetail,maxAniso,tableMat,brassMat,envTex,sharedWoodNorm,sharedFabricNorm);
+ if(useAA&&aaRT){
+  if(roomRes.skyMatN)roomRes.skyMatN.uniforms.uToLinear.value=1.0;
+  if(roomRes.skyMatS)roomRes.skyMatS.uniforms.uToLinear.value=1.0;
+ }
  // GPU-animated soft circular bokeh golden dust motes (0 CPU loops, 0 per-frame buffer uploads!)
  var dustN=28,dustBase=new Float32Array(dustN*3),dustPh=new Float32Array(dustN);
  for(var di=0;di<dustN;di++){
@@ -5457,7 +5634,7 @@ function build3D(){
   var w=Math.round(rc.width||wrap.clientWidth),h=Math.round(rc.height||wrap.clientHeight);if(!w||!h)return;
   var wantDpr=swGl?1:Math.min(curDpr,baseMaxDpr);
   if(weakGpu&&!swGl){
-   var budgetPx=1050000;
+   var budgetPx=1350000;
    if(w*h*wantDpr*wantDpr>budgetPx)wantDpr=Math.max(1.15,Math.min(wantDpr,Math.sqrt(budgetPx/(w*h))));
    wantDpr=Math.round(wantDpr*20)/20;
   }
@@ -5473,7 +5650,20 @@ function build3D(){
   var asp=w/h;
   camera.aspect=asp;
   camera.fov=asp<1?Math.min(86,2*Math.atan(Math.tan(45*Math.PI/360)/asp)*180/Math.PI):45;
-  renderer.setSize(w,h,false);camera.updateProjectionMatrix();T.applyCam();T.requestRender();
+  renderer.setSize(w,h,false);camera.updateProjectionMatrix();
+  if(useAA&&aaRT&&fxaaMat){
+   renderer.getDrawingBufferSize(_aaBufSz);
+   var bw2=Math.max(1,Math.round(_aaBufSz.x)),bh2=Math.max(1,Math.round(_aaBufSz.y));
+   // Genuine SSAA supersampling on desktop GPUs (1.35x, capped at 3.8MP) -> eliminates jaggies on board, clock & books!
+   var ssaa=weakGpu?1.0:Math.min(1.35,Math.sqrt(3800000/(bw2*bh2)));
+   if(ssaa<1.0)ssaa=1.0;
+   var maxTexSz=(renderer.capabilities&&renderer.capabilities.maxTextureSize)||4096;
+   var aw=Math.min(maxTexSz,Math.max(1,Math.round(bw2*ssaa)));
+   var ah=Math.min(maxTexSz,Math.max(1,Math.round(bh2*ssaa)));
+   aaRT.setSize(aw,ah);
+   fxaaMat.uniforms.uInvRes.value.set(1/aw,1/ah);
+  }
+  T.applyCam();T.requestRender();
  };
  function afterDraw(cb){
   var gl=renderer.getContext();
@@ -5563,23 +5753,33 @@ function build3D(){
    }
   }
   // Smart adaptive DPR safeguard with fullscreen transition grace & crisp recovery
-  var minDpr=weakGpu?1.15:1.25;
+  var minDpr=1.25;
   if(!swGl&&interactive&&now>resizeGraceUntil&&rawDt>38&&rawDt<120){
    fastFrames=0;
-   if(++slowFrames>=30&&curDpr>minDpr){
+   if(++slowFrames>=45&&curDpr>minDpr){
     slowFrames=0;
     curDpr=Math.max(minDpr,Math.round((curDpr-0.15)*20)/20);
     T.resize();
    }
   }else if(!swGl&&now>resizeGraceUntil&&rawDt<18){
    if(slowFrames>0)slowFrames--;
-   if(curDpr<baseMaxDpr&&++fastFrames>=90){
+   if(curDpr<baseMaxDpr&&++fastFrames>=60){
     fastFrames=0;
     curDpr=Math.min(baseMaxDpr,Math.round((curDpr+0.15)*20)/20);
     T.resize();
    }
   }else if(rawDt<28&&slowFrames>0){slowFrames--;}
-  renderer.render(scene,camera);
+  if(useAA&&aaRT&&fxaaScene){
+   renderer.setRenderTarget(aaRT);
+   renderer.render(scene,camera);
+   renderer.setRenderTarget(null);
+   var prevTM2=renderer.toneMapping,prevAC2=renderer.autoClear;
+   renderer.toneMapping=THREE.NoToneMapping;
+   renderer.autoClear=false;
+   renderer.render(fxaaScene,fxaaCam);
+   renderer.autoClear=prevAC2;
+   renderer.toneMapping=prevTM2;
+  }else renderer.render(scene,camera);
   if(interactive||T.dirty||ambientActive)T.scheduleFrame();
  };
  T.syncClock=function(){if(roomRes.updateClockVisuals&&roomRes.updateClockVisuals(performance.now()*0.001,0.08,true)){T.requestRender();}};
@@ -5600,6 +5800,9 @@ function build3D(){
   if(!seenG.has(pickGeo))pickGeo.dispose();
   if(!seenM.has(pickMat))pickMat.dispose();
   if(roomRes.skyRTs)roomRes.skyRTs.forEach(function(rt){if(rt)rt.dispose()});
+  if(aaRT)aaRT.dispose();
+  if(fxaaGeo)fxaaGeo.dispose();
+  if(fxaaMat)fxaaMat.dispose();
   if(envRT)envRT.dispose();
   if(scene.background&&scene.background.dispose)scene.background.dispose();
  };
