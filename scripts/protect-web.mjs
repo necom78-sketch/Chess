@@ -22,9 +22,9 @@ function stripSourceMaps(dir) {
 }
 stripSourceMaps(distDir);
 
-// 2. Drop duplicate PNG launcher source from shipped web bundle (keep app_icon.webp & MIT license)
+// 2. Drop duplicate PNG launcher source from shipped APK bundle (web keeps it for apple-touch-icon)
 const dupIcon = path.join(distDir, 'assets', 'app_icon.png');
-if (fs.existsSync(dupIcon)) {
+if (process.env.APK_BUILD === '1' && fs.existsSync(dupIcon)) {
   fs.unlinkSync(dupIcon);
   console.log('Removed unused dist/assets/app_icon.png from APK bundle');
 }

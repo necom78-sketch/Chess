@@ -72,8 +72,8 @@ test('Insufficient material detection works accurately', () => {
 test('Realistic 2D asset files are present and non-empty', () => {
   const expected = [
     'board.webp', 'board_menu.webp',
-    'wP.png', 'wR.png', 'wN.png', 'wB.png', 'wQ.png', 'wK.png',
-    'bP.png', 'bR.png', 'bN.png', 'bB.png', 'bQ.png', 'bK.png',
+    'wP.webp', 'wR.webp', 'wN.webp', 'wB.webp', 'wQ.webp', 'wK.webp',
+    'bP.webp', 'bR.webp', 'bN.webp', 'bB.webp', 'bQ.webp', 'bK.webp',
   ];
   const assetBase = existsSync(join(root, 'public', 'assets')) ? join(root, 'public', 'assets') : join(root, 'assets');
   for (const name of expected) {

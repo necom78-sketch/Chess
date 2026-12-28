@@ -1,9 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-# 1. Build & harden web bundle (Vite + terser minification/mangling, no source maps)
-npm run build
-node scripts/protect-web.mjs
+# 1. Build & harden web bundle (Vite + protect-web.mjs: terser minification/mangling, no source maps)
+APK_BUILD=1 npm run build
 
 # 2. Install Capacitor 6 locally in CI workspace (without polluting package.json permanently)
 npm install --legacy-peer-deps --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
