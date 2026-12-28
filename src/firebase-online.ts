@@ -132,8 +132,14 @@ async function testConnection(): Promise<void> {
   }
 }
 
+function checkOnlineStatus(): void {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    console.error('Please check your Firebase configuration.');
+  }
+}
+
 if (typeof window !== 'undefined') {
-  void testConnection();
+  checkOnlineStatus();
 }
 
 function clampStr(v: unknown, maxLen: number): string {
@@ -494,7 +500,8 @@ export const CHESS_FB = {
         const r = snap.data() as RoomData;
         if (r.status !== 'playing' || r.moveCount < 2 || !r.tbBy) return;
         const list = r.movesUci ? r.movesUci.split(' ').filter(Boolean) : [];
-        const trimmed = list.slice(0, Math.max(0, list.length - 2)).join(' ');
+        if (list.length !== r.moveCount || list.length < 2) return;
+        const trimmed = list.slice(0, list.length - 2).join(' ');
         tx.update(ref, {
           movesUci: trimmed,
           moveCount: r.moveCount - 2,
@@ -549,7 +556,7 @@ export const CHESS_FB = {
         const snap = await tx.get(ref);
         if (!snap.exists()) return;
         const r = snap.data() as RoomData;
-        if (r.status !== 'over') return;
+        if (r.status !== 'over' || (r.resetSeq || 0) >= 500) return;
         const initMs = clampInt((r.clockBase || 0) * 60000, 0, 7200000);
         tx.update(ref, {
           status: 'playing',
