@@ -4,6 +4,8 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -11,6 +13,7 @@ import {
   getFirestore,
   doc,
   getDocFromServer,
+  getDocs,
   runTransaction,
   updateDoc,
   deleteDoc,
@@ -19,8 +22,10 @@ import {
   query,
   orderBy,
   limit,
+  startAfter,
   onSnapshot,
   serverTimestamp,
+  type DocumentSnapshot,
   type Unsubscribe,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
@@ -36,18 +41,13 @@ export enum OperationType {
 
 export interface FirestoreErrorInfo {
   error: string;
+  code?: string;
   operationType: OperationType;
   path: string | null;
   authInfo: {
-    userId?: string | null;
-    email?: string | null;
-    emailVerified?: boolean | null;
-    isAnonymous?: boolean | null;
-    tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
+    signedIn: boolean;
+    emailVerified: boolean | null;
+    isAnonymous: boolean | null;
   };
 }
 
@@ -93,7 +93,8 @@ const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
+const googleSwitchProvider = new GoogleAuthProvider();
+googleSwitchProvider.setCustomParameters({ prompt: 'select_account' });
 
 export function handleFirestoreError(
   error: unknown,
@@ -101,25 +102,53 @@ export function handleFirestoreError(
   path: string | null,
 ): never {
   const u = auth.currentUser;
+  const errCode = (error && typeof error === 'object' && 'code' in error)
+    ? String((error as { code?: unknown }).code || '')
+    : undefined;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
+    ...(errCode ? { code: errCode } : {}),
     authInfo: {
-      userId: u?.uid ?? null,
-      email: u?.email ?? null,
-      emailVerified: u?.emailVerified ?? null,
-      isAnonymous: u?.isAnonymous ?? null,
-      tenantId: u?.tenantId ?? null,
-      providerInfo:
-        u?.providerData?.map((provider) => ({
-          providerId: provider.providerId,
-          email: provider.email,
-        })) || [],
+      signedIn: !!u,
+      emailVerified: u ? !!u.emailVerified : null,
+      isAnonymous: u ? !!u.isAnonymous : null,
     },
     operationType,
-    path,
+    path: path ? path.replace(/[^a-zA-Z0-9_\/\-]/g, '') : null,
   };
   console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
+}
+
+export type AuthErrorKind =
+  | 'cancelled'
+  | 'popup-blocked'
+  | 'network'
+  | 'unauthorized-domain'
+  | 'unavailable'
+  | 'unknown';
+
+export function classifyAuthError(err: unknown): AuthErrorKind {
+  const code = (err && typeof err === 'object' && 'code' in err)
+    ? String((err as { code?: unknown }).code || '').toLowerCase()
+    : '';
+  const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+  if (code.includes('popup-closed-by-user') || code.includes('cancelled-popup-request') || code.includes('user-cancelled')) {
+    return 'cancelled';
+  }
+  if (code.includes('popup-blocked') || code.includes('operation-not-supported-in-this-environment')) {
+    return 'popup-blocked';
+  }
+  if (code.includes('network-request-failed') || msg.includes('network') || msg.includes('offline')) {
+    return 'network';
+  }
+  if (code.includes('unauthorized-domain') || code.includes('invalid-api-key') || code.includes('app-not-authorized')) {
+    return 'unauthorized-domain';
+  }
+  if (code.includes('too-many-requests') || code.includes('internal-error') || code.includes('unavailable')) {
+    return 'unavailable';
+  }
+  return 'unknown';
 }
 
 async function testConnection(): Promise<void> {
@@ -168,6 +197,30 @@ function tsToMs(v: unknown): number {
   return 0;
 }
 
+// Estimated server clock offset (serverMs - localDateNow) updated from fresh server timestamps
+let serverOffsetMs = 0;
+let hasServerOffset = false;
+function observeServerTs(ts: unknown, maxExpectedAgeMs = 15000): void {
+  const ms = tsToMs(ts);
+  if (ms <= 0) return;
+  const sample = ms - Date.now();
+  // Only adopt samples that look plausibly recent (prevents huge skew when loading old finished rooms)
+  if (!hasServerOffset) {
+    if (Math.abs(sample) < 300000) {
+      serverOffsetMs = sample;
+      hasServerOffset = true;
+    }
+  } else if (Math.abs(sample - serverOffsetMs) < maxExpectedAgeMs) {
+    serverOffsetMs = serverOffsetMs * 0.7 + sample * 0.3;
+  } else if (sample > serverOffsetMs) {
+    // Clock jumped forward relative to our offset; update immediately so we don't freeze elapsed at 0
+    serverOffsetMs = sample;
+  }
+}
+function serverNow(): number {
+  return Date.now() + (hasServerOffset ? serverOffsetMs : 0);
+}
+
 function roomRef(code: string) {
   return doc(db, 'rooms', code);
 }
@@ -182,10 +235,44 @@ function quotaLink(): string {
 }
 
 let currentUser: User | null = auth.currentUser;
+let authReadyResolved = false;
+let resolveAuthReady: ((u: User | null) => void) | null = null;
+const authReadyPromise = new Promise<User | null>((res) => {
+  resolveAuthReady = res;
+});
 const authListeners = new Set<(u: User | null) => void>();
+
+let signInPromise: Promise<User> | null = null;
+let lastRedirectError: unknown = null;
+
+function isTopLevelWindow(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.self === window.top;
+  } catch {
+    return false;
+  }
+}
+
+// Recover pending redirect result once on boot (no-op if no redirect happened)
+if (typeof window !== 'undefined') {
+  getRedirectResult(auth)
+    .then((res) => {
+      if (res?.user) {
+        currentUser = res.user;
+      }
+    })
+    .catch((err) => {
+      lastRedirectError = err;
+    });
+}
 
 onAuthStateChanged(auth, (u) => {
   currentUser = u;
+  if (!authReadyResolved) {
+    authReadyResolved = true;
+    resolveAuthReady?.(u);
+    resolveAuthReady = null;
+  }
   authListeners.forEach((fn) => {
     try {
       fn(u);
@@ -203,27 +290,59 @@ function requireUser(): User {
   return u;
 }
 
+async function runGoogleSignIn(provider: GoogleAuthProvider): Promise<User> {
+  if (signInPromise) return signInPromise;
+  signInPromise = (async () => {
+    try {
+      const res = await signInWithPopup(auth, provider);
+      currentUser = res.user;
+      return res.user;
+    } catch (err) {
+      const kind = classifyAuthError(err);
+      if (kind === 'popup-blocked' && isTopLevelWindow()) {
+        await signInWithRedirect(auth, provider);
+        throw Object.assign(new Error('REDIRECT_STARTED'), { code: 'auth/redirect-started' });
+      }
+      throw err;
+    } finally {
+      signInPromise = null;
+    }
+  })();
+  return signInPromise;
+}
+
 export const CHESS_FB = {
   projectId: firebaseConfig.projectId,
   databaseId: firebaseConfig.firestoreDatabaseId,
   quotaLink,
   isQuotaError,
+  classifyAuthError,
   tsToMs,
+  serverNow,
+  getServerOffset: () => serverOffsetMs,
+  observeServerTs,
+  isAuthReady: () => authReadyResolved,
+  waitAuthReady: () => authReadyPromise,
+  isSigningIn: () => !!signInPromise,
+  consumeRedirectError: () => {
+    const e = lastRedirectError;
+    lastRedirectError = null;
+    return e;
+  },
   getUser: () => currentUser,
   onAuthChange: (fn: (u: User | null) => void) => {
     authListeners.add(fn);
-    try {
-      fn(currentUser);
-    } catch {
-      // ignore
+    if (authReadyResolved) {
+      try {
+        fn(currentUser);
+      } catch {
+        // ignore
+      }
     }
     return () => authListeners.delete(fn);
   },
-  signIn: async () => {
-    const res = await signInWithPopup(auth, googleProvider);
-    currentUser = res.user;
-    return res.user;
-  },
+  signIn: async () => runGoogleSignIn(googleProvider),
+  switchAccount: async () => runGoogleSignIn(googleSwitchProvider),
   signOut: async () => {
     await signOut(auth);
     currentUser = null;
@@ -375,7 +494,11 @@ export const CHESS_FB = {
           onData(null);
           return;
         }
-        onData(snap.data() as RoomData);
+        const data = snap.data() as RoomData;
+        if (!snap.metadata.fromCache && data.status === 'playing') {
+          observeServerTs(data.updatedAt || data.lastMoveAt);
+        }
+        onData(data);
       },
       (err) => {
         if (onErr) onErr(err);
@@ -415,7 +538,9 @@ export const CHESS_FB = {
         let clockB = r.clockB;
         if (r.clockOn) {
           const lastMs = tsToMs(r.lastMoveAt);
-          const elapsed = lastMs > 0 ? Math.max(0, Date.now() - lastMs) : 0;
+          const nowMs = serverNow();
+          const rawElapsed = lastMs > 0 ? nowMs - lastMs : 0;
+          const elapsed = rawElapsed > 0 ? Math.min(rawElapsed, 7200000) : 0;
           const incMs = (r.clockInc || 0) * 1000;
           if (mover === 'w') clockW = clampInt(clockW - elapsed + incMs, 0, 7200000);
           else clockB = clampInt(clockB - elapsed + incMs, 0, 7200000);
@@ -597,12 +722,13 @@ export const CHESS_FB = {
   },
   subscribeMessages: (
     code: string,
-    onData: (msgs: ChatMessageData[]) => void,
+    onData: (msgs: ChatMessageData[], meta?: { hasMore: boolean; oldestDoc: DocumentSnapshot | null }) => void,
     onErr?: (err: unknown) => void,
   ): Unsubscribe => {
     const clean = sanitizeRoomCode(code);
     const path = `rooms/${clean}/messages`;
-    const q = query(collection(db, path), orderBy('createdAt', 'asc'), limit(50));
+    // Query newest 50 messages descending, then reverse client-side for chronological display
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(50));
     return onSnapshot(
       q,
       (snap) => {
@@ -610,7 +736,9 @@ export const CHESS_FB = {
         snap.forEach((d) => {
           out.push({ id: d.id, ...(d.data() as Omit<ChatMessageData, 'id'>) });
         });
-        onData(out);
+        out.reverse();
+        const oldestDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+        onData(out, { hasMore: snap.docs.length >= 50, oldestDoc });
       },
       (err) => {
         if (onErr) onErr(err);
@@ -623,6 +751,27 @@ export const CHESS_FB = {
         }
       },
     );
+  },
+  loadOlderMessages: async (
+    code: string,
+    beforeDoc: DocumentSnapshot,
+  ): Promise<{ msgs: ChatMessageData[]; hasMore: boolean; oldestDoc: DocumentSnapshot | null }> => {
+    const clean = sanitizeRoomCode(code);
+    const path = `rooms/${clean}/messages`;
+    try {
+      const q = query(collection(db, path), orderBy('createdAt', 'desc'), startAfter(beforeDoc), limit(50));
+      const snap = await getDocs(q);
+      const out: ChatMessageData[] = [];
+      snap.forEach((d) => {
+        out.push({ id: d.id, ...(d.data() as Omit<ChatMessageData, 'id'>) });
+      });
+      out.reverse();
+      const oldestDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+      return { msgs: out, hasMore: snap.docs.length >= 50, oldestDoc };
+    } catch (err) {
+      if (isQuotaError(err)) throw err;
+      handleFirestoreError(err, OperationType.LIST, path);
+    }
   },
   sendMessage: async (code: string, color: 'w' | 'b', senderName: string, text: string): Promise<void> => {
     const u = requireUser();
@@ -653,3 +802,10 @@ declare global {
 }
 
 window.CHESS_FB = CHESS_FB;
+if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+  try {
+    window.dispatchEvent(new CustomEvent('chess-fb-ready', { detail: CHESS_FB }));
+  } catch {
+    // ignore in restricted environments
+  }
+}
