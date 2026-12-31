@@ -2,7 +2,7 @@
   "entities": {
     "Room": {
       "title": "Room",
-      "description": "Compact online chess match document engineered for minimal Firestore Enterprise Free-Tier read/write units.",
+      "description": "Compact online chess match document engineered for minimal Firestore Enterprise Free-Tier read/write units. Compatible with Anonymous Auth and existing signed-in Firebase users.",
       "type": "object",
       "properties": {
         "v": { "type": "number", "description": "Schema version (1)." },
@@ -18,12 +18,12 @@
         "blackName": { "type": "string", "maxLength": 24 },
         "memberUids": { "type": "array", "description": "Strictly 1 or 2 participant UIDs." },
         "clockOn": { "type": "boolean" },
-        "clockBase": { "type": "number" },
-        "clockInc": { "type": "number" },
-        "clockW": { "type": "number" },
-        "clockB": { "type": "number" },
-        "movesUci": { "type": "string", "maxLength": 2200, "pattern": "^[a-h1-8qrbn ]*$" },
-        "moveCount": { "type": "number" },
+        "clockBase": { "type": "number", "minimum": 0, "maximum": 120, "description": "Initial clock minutes (0..120)." },
+        "clockInc": { "type": "number", "minimum": 0, "maximum": 60, "description": "Fischer increment seconds (0..60)." },
+        "clockW": { "type": "number", "minimum": 0, "maximum": 36000000, "description": "Remaining White clock ms (0..36000000)." },
+        "clockB": { "type": "number", "minimum": 0, "maximum": 36000000, "description": "Remaining Black clock ms (0..36000000)." },
+        "movesUci": { "type": "string", "maxLength": 7200, "pattern": "^[a-h1-8qrbn ]*$" },
+        "moveCount": { "type": "number", "minimum": 0, "maximum": 1200, "description": "Ply count (0..1200)." },
         "turn": { "type": "string", "enum": ["w", "b"] },
         "drawBy": { "type": "string", "enum": ["", "w", "b"] },
         "tbBy": { "type": "string", "enum": ["", "w", "b"] },
@@ -57,7 +57,7 @@
   "firestore": {
     "/rooms/{roomCode}": {
       "schema": { "$ref": "#/entities/Room" },
-      "description": "Compact single-document online chess room state (< 1 KiB for typical games)."
+      "description": "Compact single-document online chess room state (< 1 KiB typical, <= 7.2 KiB max movesUci)."
     },
     "/rooms/{roomCode}/messages/{msgId}": {
       "schema": { "$ref": "#/entities/ChatMessage" },

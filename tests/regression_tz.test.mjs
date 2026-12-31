@@ -123,11 +123,11 @@ test('TZ #22–#36: 3D Mega Realistic DPR/SSAA unified budget, dirty InstancedMe
   assert.ok(!html.includes("S.pieceStyle='realistic';store.set('chess.settings',S);applySettingsUI();toast('3D unavailable')"), 'transient 3D init failure must NOT overwrite saved pieceStyle');
 });
 
-test('TZ #43–#60: Firebase auth, chat pagination, clock offset, and PII-free diagnostics', () => {
-  assert.ok(!fbSrc.includes("googleProvider.setCustomParameters({ prompt: 'select_account' })"), 'default signIn must not force account picker');
-  assert.ok(fbSrc.includes('switchAccount: async () => runGoogleSignIn(googleSwitchProvider)'), 'separate switchAccount must exist');
-  assert.ok(fbSrc.includes('waitAuthReady: () => authReadyPromise') && fbSrc.includes('if (signInPromise) return signInPromise;'), 'authReady promise and sign-in lock must exist');
-  assert.ok(fbSrc.includes('signInWithRedirect') && fbSrc.includes('getRedirectResult'), 'popup-blocked redirect fallback must exist');
+test('TZ #43–#60: Firebase anonymous auth, chat pagination, clock offset, and PII-free diagnostics', () => {
+  assert.ok(!fbSrc.includes('GoogleAuthProvider') && !fbSrc.includes('signInWithPopup') && !fbSrc.includes('signInWithRedirect'), 'Google popup/redirect auth must be removed');
+  assert.ok(fbSrc.includes('signInAnonymously(auth)'), 'must use Firebase Anonymous Authentication');
+  assert.ok(fbSrc.includes('waitAuthReady: () => authReadyPromise') && fbSrc.includes('if (!signInPromise)'), 'authReady promise and single-flight sign-in lock must exist');
+  assert.ok(fbSrc.includes('cancelAuth: cancelPendingAuth') && fbSrc.includes('withTimeoutAndAbort('), 'auth timeout and cancel support must exist');
   assert.ok(fbSrc.includes("orderBy('createdAt', 'desc'), limit(50)") && fbSrc.includes('out.reverse();'), 'chat must fetch newest 50 descending and reverse client-side');
   assert.ok(fbSrc.includes('loadOlderMessages:'), 'chat pagination helper must exist');
   assert.ok(fbSrc.includes('serverNow') && fbSrc.includes('observeServerTs'), 'network clock offset calibration must exist');

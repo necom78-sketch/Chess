@@ -9,10 +9,15 @@ service cloud.firestore {
 
     // ---- Reusable Hardened Primitives ----
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null
+        && request.auth.uid is string
+        && request.auth.uid.size() >= 1
+        && request.auth.uid.size() <= 128;
     }
-    function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+    // Compatible with Firebase Anonymous Auth AND any existing legacy signed-in users
+    // (does not require email_verified or an email address).
+    function isAuthedPlayer() {
+      return isSignedIn();
     }
     function incoming() {
       return request.resource.data;
@@ -79,10 +84,12 @@ service cloud.firestore {
         && d.clockOn is bool
         && d.clockBase is int && d.clockBase >= 0 && d.clockBase <= 120
         && d.clockInc is int && d.clockInc >= 0 && d.clockInc <= 60
-        && d.clockW is int && d.clockW >= 0 && d.clockW <= 7200000
-        && d.clockB is int && d.clockB >= 0 && d.clockB <= 7200000
-        && d.movesUci is string && d.movesUci.size() <= 2200 && d.movesUci.matches('^[a-h1-8qrbn ]*$')
-        && d.moveCount is int && d.moveCount >= 0 && d.moveCount <= 400
+        // 10h ceiling (36,000,000 ms) so 120m + 60s increment games never truncate 120:58 -> 120:00
+        && d.clockW is int && d.clockW >= 0 && d.clockW <= 36000000
+        && d.clockB is int && d.clockB >= 0 && d.clockB <= 36000000
+        // Aligned bounds: up to 1200 plies (600 full moves) incl. promotions & spaces (<= 7200 chars)
+        && d.movesUci is string && d.movesUci.size() <= 7200 && d.movesUci.matches('^[a-h1-8qrbn ]*$')
+        && d.moveCount is int && d.moveCount >= 0 && d.moveCount <= 1200
         && d.turn is string && d.turn in ['w', 'b']
         && d.drawBy is string && d.drawBy in ['', 'w', 'b']
         && d.tbBy is string && d.tbBy in ['', 'w', 'b']
@@ -251,14 +258,14 @@ service cloud.firestore {
 
     // ---- /rooms/{roomCode} ----
     match /rooms/{roomCode} {
-      allow get: if isVerified()
+      allow get: if isAuthedPlayer()
         && isValidRoomCode(roomCode)
         && (resource == null || existing().status == 'waiting' || request.auth.uid in existing().memberUids);
 
-      allow list: if isVerified()
+      allow list: if isAuthedPlayer()
         && request.auth.uid in resource.data.memberUids;
 
-      allow create: if isVerified()
+      allow create: if isAuthedPlayer()
         && isValidRoomCode(roomCode)
         && isValidRoom(incoming())
         && incoming().hostUid == request.auth.uid
@@ -282,7 +289,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().lastMoveAt == request.time;
 
-      allow update: if isVerified()
+      allow update: if isAuthedPlayer()
         && isValidRoomCode(roomCode)
         && isValidRoom(incoming())
         && immutableRoomBase()
@@ -294,22 +301,22 @@ service cloud.firestore {
           || isFinishAction()
           || isRematchAction());
 
-      allow delete: if isVerified()
+      allow delete: if isAuthedPlayer()
         && isValidRoomCode(roomCode)
         && ((existing().status == 'waiting' && existing().hostUid == request.auth.uid)
           || (existing().status == 'over' && request.auth.uid in existing().memberUids));
 
       // ---- Isolated Immutable Chat Subcollection ----
       match /messages/{msgId} {
-        allow get: if isVerified()
+        allow get: if isAuthedPlayer()
           && isValidRoomCode(roomCode)
           && isValidId(msgId)
           && isRoomMember(roomCode);
 
-        allow list: if isVerified()
+        allow list: if isAuthedPlayer()
           && isRoomMember(roomCode);
 
-        allow create: if isVerified()
+        allow create: if isAuthedPlayer()
           && isValidRoomCode(roomCode)
           && isValidId(msgId)
           && isValidMessage(incoming())

@@ -322,7 +322,8 @@ test('Round 15: calibrated natural-error AI levels, Impossible mode, lean Firest
 
   // 5. Hardened Firestore rules
   const rulesSrc = readFileSync(join(root, 'firestore.rules'), 'utf8');
-  assert.ok(rulesSrc.includes('allow read, write: if false;') && rulesSrc.includes('request.auth.token.email_verified == true'), 'rules must enforce default-deny and verified emails');
+  const rulesNoComments = rulesSrc.replace(/\/\/[^\n]*/g, '');
+  assert.ok(rulesNoComments.includes('allow read, write: if false;') && rulesNoComments.includes('function isAuthedPlayer()') && rulesNoComments.includes('request.auth.uid is string') && !rulesNoComments.includes('email_verified'), 'rules must enforce default-deny and UID-based auth without requiring email_verified');
   assert.ok(rulesSrc.includes('function isValidRoom(') && rulesSrc.includes('function isValidMessage('), 'rules must validate room and message schemas');
   assert.ok(rulesSrc.includes('request.auth.uid in resource.data.memberUids'), 'room list must be strictly scoped to memberUids');
   assert.ok(rulesSrc.includes('allow update, delete: if false;'), 'chat messages must be immutable');

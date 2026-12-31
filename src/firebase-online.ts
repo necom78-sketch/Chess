@@ -1,11 +1,8 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getAuth,
-  GoogleAuthProvider,
   onAuthStateChanged,
-  signInWithPopup,
-  signInWithRedirect,
-  getRedirectResult,
+  signInAnonymously,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -30,6 +27,15 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
+export const CLOCK_MAX_MS = 36000000; // 10 hours — avoids truncating 120m+60s Fischer clocks
+export const MAX_MOVES_UCI_LEN = 7200; // Covers up to 1200 plies including promotions & spaces
+export const MAX_MOVE_COUNT = 1200; // 600 full moves
+export const ROOM_NAME_MAX_LEN = 30;
+export const NICK_MAX_LEN = 24;
+export const CHAT_TEXT_MAX_LEN = 140;
+export const DEFAULT_AUTH_TIMEOUT_MS = 12000;
+export const DEFAULT_OP_TIMEOUT_MS = 15000;
+
 export enum OperationType {
   CREATE = 'create',
   UPDATE = 'update',
@@ -46,7 +52,6 @@ export interface FirestoreErrorInfo {
   path: string | null;
   authInfo: {
     signedIn: boolean;
-    emailVerified: boolean | null;
     isAnonymous: boolean | null;
   };
 }
@@ -89,12 +94,26 @@ export interface ChatMessageData {
   createdAt: unknown;
 }
 
+export type AuthErrorKind =
+  | 'cancelled'
+  | 'timeout'
+  | 'network'
+  | 'anonymous-disabled'
+  | 'storage-unavailable'
+  | 'unauthorized-domain'
+  | 'unavailable'
+  | 'unknown';
+
+export type JoinRoomError =
+  | 'roomNotFound'
+  | 'roomFull'
+  | 'roomOver'
+  | 'roomUnavailable'
+  | 'sameDevice';
+
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
-const googleSwitchProvider = new GoogleAuthProvider();
-googleSwitchProvider.setCustomParameters({ prompt: 'select_account' });
 
 export function handleFirestoreError(
   error: unknown,
@@ -110,7 +129,6 @@ export function handleFirestoreError(
     ...(errCode ? { code: errCode } : {}),
     authInfo: {
       signedIn: !!u,
-      emailVerified: u ? !!u.emailVerified : null,
       isAnonymous: u ? !!u.isAnonymous : null,
     },
     operationType,
@@ -120,24 +138,26 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-export type AuthErrorKind =
-  | 'cancelled'
-  | 'popup-blocked'
-  | 'network'
-  | 'unauthorized-domain'
-  | 'unavailable'
-  | 'unknown';
-
 export function classifyAuthError(err: unknown): AuthErrorKind {
   const code = (err && typeof err === 'object' && 'code' in err)
     ? String((err as { code?: unknown }).code || '').toLowerCase()
     : '';
   const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
-  if (code.includes('popup-closed-by-user') || code.includes('cancelled-popup-request') || code.includes('user-cancelled')) {
+  if (code.includes('cancelled') || code.includes('abort') || msg === 'auth_cancelled') {
     return 'cancelled';
   }
-  if (code.includes('popup-blocked') || code.includes('operation-not-supported-in-this-environment')) {
-    return 'popup-blocked';
+  if (code.includes('timeout') || msg === 'auth_timeout') {
+    return 'timeout';
+  }
+  if (
+    code.includes('operation-not-allowed') ||
+    code.includes('admin-restricted-operation') ||
+    msg.includes('anonymous sign-in is disabled')
+  ) {
+    return 'anonymous-disabled';
+  }
+  if (code.includes('web-storage-unsupported') || msg.includes('storage')) {
+    return 'storage-unavailable';
   }
   if (code.includes('network-request-failed') || msg.includes('network') || msg.includes('offline')) {
     return 'network';
@@ -151,24 +171,66 @@ export function classifyAuthError(err: unknown): AuthErrorKind {
   return 'unknown';
 }
 
-async function testConnection(): Promise<void> {
+function makeCodedError(message: string, code: string): Error & { code: string } {
+  return Object.assign(new Error(message), { code });
+}
+
+function withTimeoutAndAbort<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  signal?: AbortSignal,
+  timeoutCode = 'auth/timeout',
+): Promise<T> {
+  if (signal?.aborted) {
+    return Promise.reject(makeCodedError('AUTH_CANCELLED', 'auth/cancelled'));
+  }
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
+    };
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(makeCodedError('AUTH_CANCELLED', 'auth/cancelled'));
+    };
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(makeCodedError(timeoutCode === 'auth/timeout' ? 'AUTH_TIMEOUT' : 'OP_TIMEOUT', timeoutCode));
+    }, Math.max(500, timeoutMs));
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (val) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(val);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err);
+      },
+    );
+  });
+}
+
+// Explicit connection probe kept available on demand (NOT called at boot to preserve offline-first & quota)
+export async function testConnection(): Promise<boolean> {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
+    return true;
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.error('Please check your Firebase configuration.');
     }
+    return false;
   }
-}
-
-function checkOnlineStatus(): void {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    console.error('Please check your Firebase configuration.');
-  }
-}
-
-if (typeof window !== 'undefined') {
-  checkOnlineStatus();
 }
 
 function clampStr(v: unknown, maxLen: number): string {
@@ -180,7 +242,7 @@ function clampInt(v: unknown, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
 }
 
-function sanitizeRoomCode(raw: string): string {
+export function sanitizeRoomCode(raw: string): string {
   return String(raw || '')
     .trim()
     .toUpperCase()
@@ -204,7 +266,6 @@ function observeServerTs(ts: unknown, maxExpectedAgeMs = 15000): void {
   const ms = tsToMs(ts);
   if (ms <= 0) return;
   const sample = ms - Date.now();
-  // Only adopt samples that look plausibly recent (prevents huge skew when loading old finished rooms)
   if (!hasServerOffset) {
     if (Math.abs(sample) < 300000) {
       serverOffsetMs = sample;
@@ -213,12 +274,30 @@ function observeServerTs(ts: unknown, maxExpectedAgeMs = 15000): void {
   } else if (Math.abs(sample - serverOffsetMs) < maxExpectedAgeMs) {
     serverOffsetMs = serverOffsetMs * 0.7 + sample * 0.3;
   } else if (sample > serverOffsetMs) {
-    // Clock jumped forward relative to our offset; update immediately so we don't freeze elapsed at 0
     serverOffsetMs = sample;
   }
 }
 function serverNow(): number {
   return Date.now() + (hasServerOffset ? serverOffsetMs : 0);
+}
+
+/**
+ * Pure helper for Fischer clock update after a completed move.
+ * - Never resurrects an already-expired clock (<= 0 before increment).
+ * - Never truncates 120m+60s down to 120m (caps at CLOCK_MAX_MS).
+ */
+export function applyFischerClock(
+  currentMs: number,
+  elapsedMs: number,
+  incrementSec: number,
+  maxMs = CLOCK_MAX_MS,
+): number {
+  const safeCurrent = Math.max(0, Math.round(Number(currentMs) || 0));
+  const safeElapsed = Math.max(0, Math.min(maxMs, Math.round(Number(elapsedMs) || 0)));
+  const remBeforeInc = safeCurrent - safeElapsed;
+  if (remBeforeInc <= 0) return 0;
+  const incMs = Math.max(0, Math.round((Number(incrementSec) || 0) * 1000));
+  return clampInt(remBeforeInc + incMs, 0, maxMs);
 }
 
 function roomRef(code: string) {
@@ -228,6 +307,14 @@ function roomRef(code: string) {
 function isQuotaError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
   return /quota exceeded/i.test(msg);
+}
+
+function isPermissionDenied(err: unknown): boolean {
+  const code = (err && typeof err === 'object' && 'code' in err)
+    ? String((err as { code?: unknown }).code || '').toLowerCase()
+    : '';
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err || '').toLowerCase();
+  return code.includes('permission-denied') || msg.includes('missing or insufficient permissions');
 }
 
 function quotaLink(): string {
@@ -242,29 +329,9 @@ const authReadyPromise = new Promise<User | null>((res) => {
 });
 const authListeners = new Set<(u: User | null) => void>();
 
+// Single-flight anonymous auth promise + cancel controller so repeated taps never create duplicate users
 let signInPromise: Promise<User> | null = null;
-let lastRedirectError: unknown = null;
-
-function isTopLevelWindow(): boolean {
-  try {
-    return typeof window !== 'undefined' && window.self === window.top;
-  } catch {
-    return false;
-  }
-}
-
-// Recover pending redirect result once on boot (no-op if no redirect happened)
-if (typeof window !== 'undefined') {
-  getRedirectResult(auth)
-    .then((res) => {
-      if (res?.user) {
-        currentUser = res.user;
-      }
-    })
-    .catch((err) => {
-      lastRedirectError = err;
-    });
-}
+let authAbortCtrl: AbortController | null = null;
 
 onAuthStateChanged(auth, (u) => {
   currentUser = u;
@@ -277,7 +344,7 @@ onAuthStateChanged(auth, (u) => {
     try {
       fn(u);
     } catch {
-      // ignore listener errors
+      // listener isolation
     }
   });
 });
@@ -285,35 +352,81 @@ onAuthStateChanged(auth, (u) => {
 function requireUser(): User {
   const u = auth.currentUser;
   if (!u) {
-    throw new Error('SIGN_IN_REQUIRED');
+    throw makeCodedError('SIGN_IN_REQUIRED', 'auth/not-signed-in');
   }
   return u;
 }
 
-async function runGoogleSignIn(provider: GoogleAuthProvider): Promise<User> {
-  if (signInPromise) return signInPromise;
-  signInPromise = (async () => {
+function cancelPendingAuth(): void {
+  if (authAbortCtrl) {
     try {
-      const res = await signInWithPopup(auth, provider);
+      authAbortCtrl.abort();
+    } catch {
+      // ignore
+    }
+    authAbortCtrl = null;
+  }
+}
+
+async function runAnonymousSignIn(opts?: { timeoutMs?: number; signal?: AbortSignal }): Promise<User> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw makeCodedError('NETWORK_OFFLINE', 'auth/network-request-failed');
+  }
+  const timeoutMs = opts?.timeoutMs ?? DEFAULT_AUTH_TIMEOUT_MS;
+  const externalSignal = opts?.signal;
+
+  // Reuse already-signed-in user (anonymous OR legacy Google session) without calling network
+  if (auth.currentUser) {
+    currentUser = auth.currentUser;
+    return auth.currentUser;
+  }
+
+  // Wait for persisted session recovery before deciding whether to create a new anonymous account
+  const recovered = await withTimeoutAndAbort(authReadyPromise, timeoutMs, externalSignal, 'auth/timeout');
+  if (recovered) {
+    currentUser = recovered;
+    return recovered;
+  }
+  if (auth.currentUser) {
+    currentUser = auth.currentUser;
+    return auth.currentUser;
+  }
+
+  // Single-flight anonymous sign-in: never start two concurrent signInAnonymously calls
+  if (!signInPromise) {
+    const raw = signInAnonymously(auth).then((res) => {
       currentUser = res.user;
       return res.user;
-    } catch (err) {
-      const kind = classifyAuthError(err);
-      if (kind === 'popup-blocked' && isTopLevelWindow()) {
-        await signInWithRedirect(auth, provider);
-        throw Object.assign(new Error('REDIRECT_STARTED'), { code: 'auth/redirect-started' });
-      }
-      throw err;
-    } finally {
+    });
+    signInPromise = raw.finally(() => {
       signInPromise = null;
+    });
+  }
+
+  authAbortCtrl = new AbortController();
+  const localSignal = authAbortCtrl.signal;
+  const onExtAbort = () => authAbortCtrl?.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      authAbortCtrl.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExtAbort, { once: true });
     }
-  })();
-  return signInPromise;
+  }
+  try {
+    return await withTimeoutAndAbort(signInPromise, timeoutMs, localSignal, 'auth/timeout');
+  } finally {
+    if (externalSignal) externalSignal.removeEventListener('abort', onExtAbort);
+    if (authAbortCtrl?.signal === localSignal) authAbortCtrl = null;
+  }
 }
 
 export const CHESS_FB = {
   projectId: firebaseConfig.projectId,
   databaseId: firebaseConfig.firestoreDatabaseId,
+  clockMaxMs: CLOCK_MAX_MS,
+  maxMovesUciLen: MAX_MOVES_UCI_LEN,
+  maxMoveCount: MAX_MOVE_COUNT,
   quotaLink,
   isQuotaError,
   classifyAuthError,
@@ -321,14 +434,11 @@ export const CHESS_FB = {
   serverNow,
   getServerOffset: () => serverOffsetMs,
   observeServerTs,
+  applyFischerClock,
+  testConnection,
   isAuthReady: () => authReadyResolved,
   waitAuthReady: () => authReadyPromise,
   isSigningIn: () => !!signInPromise,
-  consumeRedirectError: () => {
-    const e = lastRedirectError;
-    lastRedirectError = null;
-    return e;
-  },
   getUser: () => currentUser,
   onAuthChange: (fn: (u: User | null) => void) => {
     authListeners.add(fn);
@@ -341,23 +451,26 @@ export const CHESS_FB = {
     }
     return () => authListeners.delete(fn);
   },
-  signIn: async () => runGoogleSignIn(googleProvider),
-  switchAccount: async () => runGoogleSignIn(googleSwitchProvider),
+  cancelAuth: cancelPendingAuth,
+  ensureAuth: async (opts?: { timeoutMs?: number; signal?: AbortSignal }) => runAnonymousSignIn(opts),
+  // Keep signIn alias for callers while strictly using anonymous auth (zero Google/popup/redirect)
+  signIn: async (opts?: { timeoutMs?: number; signal?: AbortSignal }) => runAnonymousSignIn(opts),
   signOut: async () => {
+    cancelPendingAuth();
     await signOut(auth);
     currentUser = null;
   },
   createRoom: async (
     rawCode: string,
-    opts: { color: 'w' | 'b'; nick: string; roomName: string; baseMin: number; incSec: number },
+    opts: { color: 'w' | 'b'; nick: string; roomName: string; baseMin: number; incSec: number; signal?: AbortSignal },
   ): Promise<{ code: string; room: RoomData } | null> => {
     const u = requireUser();
     const code = sanitizeRoomCode(rawCode);
     if (code.length < 3 || code.length > 16) return null;
     const baseMin = clampInt(opts.baseMin, 1, 120);
     const incSec = clampInt(opts.incSec, 0, 60);
-    const nick = clampStr(opts.nick, 24) || 'Player';
-    const roomName = clampStr(opts.roomName, 30);
+    const nick = clampStr(opts.nick, NICK_MAX_LEN) || 'Player';
+    const roomName = clampStr(opts.roomName, ROOM_NAME_MAX_LEN);
     const initMs = baseMin * 60000;
     const ref = roomRef(code);
     const path = `rooms/${code}`;
@@ -390,12 +503,17 @@ export const CHESS_FB = {
         resultReason: '',
         resetSeq: 0,
       };
-      const created = await runTransaction(db, async (tx) => {
-        const cur = await tx.get(ref);
-        if (cur.exists()) return false;
-        tx.set(ref, docPayload);
-        return true;
-      });
+      const created = await withTimeoutAndAbort(
+        runTransaction(db, async (tx) => {
+          const cur = await tx.get(ref);
+          if (cur.exists()) return false;
+          tx.set(ref, docPayload);
+          return true;
+        }),
+        DEFAULT_OP_TIMEOUT_MS,
+        opts.signal,
+        'firestore/timeout',
+      );
       if (!created) return null;
       return {
         code,
@@ -408,75 +526,89 @@ export const CHESS_FB = {
       };
     } catch (err) {
       if (isQuotaError(err)) throw err;
+      const k = classifyAuthError(err);
+      if (k === 'cancelled' || k === 'timeout') throw err;
       handleFirestoreError(err, OperationType.CREATE, path);
     }
   },
   joinRoom: async (
     rawCode: string,
     nickRaw: string,
-  ): Promise<{ room: RoomData } | { error: 'roomNotFound' | 'sameDevice' }> => {
+    opts?: { signal?: AbortSignal },
+  ): Promise<{ room: RoomData } | { error: JoinRoomError }> => {
     const u = requireUser();
     const code = sanitizeRoomCode(rawCode);
     if (code.length < 3 || code.length > 16) return { error: 'roomNotFound' };
-    const nick = clampStr(nickRaw, 24) || 'Player';
+    const nick = clampStr(nickRaw, NICK_MAX_LEN) || 'Player';
     const ref = roomRef(code);
     const path = `rooms/${code}`;
     try {
-      let errCode: 'roomNotFound' | 'sameDevice' | null = null;
-      const joined = await runTransaction(db, async (tx) => {
-        const snap = await tx.get(ref);
-        if (!snap.exists()) {
-          errCode = 'roomNotFound';
-          return null;
-        }
-        const cur = snap.data() as RoomData;
-        if (cur.status === 'over') {
-          if (cur.memberUids.includes(u.uid)) return cur;
-          errCode = 'roomNotFound';
-          return null;
-        }
-        if (cur.status === 'playing') {
-          if (cur.memberUids.includes(u.uid)) return cur;
-          errCode = 'roomNotFound';
-          return null;
-        }
-        if (cur.status !== 'waiting') {
-          errCode = 'roomNotFound';
-          return null;
-        }
-        if (cur.memberUids.includes(u.uid)) {
-          errCode = 'sameDevice';
-          return null;
-        }
-        if (cur.whiteUid && cur.blackUid) {
-          errCode = 'roomNotFound';
-          return null;
-        }
-        const fillWhite = !cur.whiteUid;
-        const patch = {
-          status: 'playing' as const,
-          whiteUid: fillWhite ? u.uid : cur.whiteUid,
-          blackUid: fillWhite ? cur.blackUid : u.uid,
-          whiteName: fillWhite ? nick : cur.whiteName,
-          blackName: fillWhite ? cur.blackName : nick,
-          memberUids: [cur.hostUid, u.uid],
-          clockW: cur.clockW,
-          clockB: cur.clockB,
-          lastMoveAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        };
-        tx.update(ref, patch);
-        return {
-          ...cur,
-          ...patch,
-          lastMoveAt: Date.now(),
-          updatedAt: Date.now(),
-        };
-      });
+      let errCode: JoinRoomError | null = null;
+      const joined = await withTimeoutAndAbort(
+        runTransaction(db, async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists()) {
+            errCode = 'roomNotFound';
+            return null;
+          }
+          const cur = snap.data() as RoomData;
+          if (cur.status === 'over') {
+            if (Array.isArray(cur.memberUids) && cur.memberUids.includes(u.uid)) return cur;
+            errCode = 'roomOver';
+            return null;
+          }
+          if (cur.status === 'playing') {
+            if (Array.isArray(cur.memberUids) && cur.memberUids.includes(u.uid)) return cur;
+            errCode = 'roomFull';
+            return null;
+          }
+          if (cur.status !== 'waiting') {
+            errCode = 'roomUnavailable';
+            return null;
+          }
+          if (Array.isArray(cur.memberUids) && cur.memberUids.includes(u.uid)) {
+            errCode = 'sameDevice';
+            return null;
+          }
+          if (cur.whiteUid && cur.blackUid) {
+            errCode = 'roomFull';
+            return null;
+          }
+          const fillWhite = !cur.whiteUid;
+          const patch = {
+            status: 'playing' as const,
+            whiteUid: fillWhite ? u.uid : cur.whiteUid,
+            blackUid: fillWhite ? cur.blackUid : u.uid,
+            whiteName: fillWhite ? nick : cur.whiteName,
+            blackName: fillWhite ? cur.blackName : nick,
+            memberUids: [cur.hostUid, u.uid],
+            clockW: cur.clockW,
+            clockB: cur.clockB,
+            lastMoveAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          };
+          tx.update(ref, patch);
+          return {
+            ...cur,
+            ...patch,
+            lastMoveAt: Date.now(),
+            updatedAt: Date.now(),
+          };
+        }),
+        DEFAULT_OP_TIMEOUT_MS,
+        opts?.signal,
+        'firestore/timeout',
+      );
       if (!joined) return { error: errCode || 'roomNotFound' };
       return { room: joined as RoomData };
     } catch (err) {
       if (isQuotaError(err)) throw err;
+      const k = classifyAuthError(err);
+      if (k === 'cancelled' || k === 'timeout') throw err;
+      // Non-members attempting to read a playing/finished room receive permission-denied from rules
+      if (isPermissionDenied(err)) {
+        return { error: 'roomUnavailable' };
+      }
       handleFirestoreError(err, OperationType.UPDATE, path);
     }
   },
@@ -524,67 +656,74 @@ export const CHESS_FB = {
     const ref = roomRef(clean);
     const path = `rooms/${clean}`;
     try {
-      return await runTransaction(db, async (tx) => {
-        const snap = await tx.get(ref);
-        if (!snap.exists()) return false;
-        const r = snap.data() as RoomData;
-        if (r.status !== 'playing') return false;
-        const mover = r.turn;
-        const myTurn = (mover === 'w' && r.whiteUid === u.uid) || (mover === 'b' && r.blackUid === u.uid);
-        if (!myTurn) return false;
-        const nextMoves = r.movesUci ? `${r.movesUci} ${cleanUci}` : cleanUci;
-        if (nextMoves.length > 2200) return false;
-        let clockW = r.clockW;
-        let clockB = r.clockB;
-        if (r.clockOn) {
-          const lastMs = tsToMs(r.lastMoveAt);
-          const nowMs = serverNow();
-          const rawElapsed = lastMs > 0 ? nowMs - lastMs : 0;
-          const elapsed = rawElapsed > 0 ? Math.min(rawElapsed, 7200000) : 0;
-          const incMs = (r.clockInc || 0) * 1000;
-          if (mover === 'w') clockW = clampInt(clockW - elapsed + incMs, 0, 7200000);
-          else clockB = clampInt(clockB - elapsed + incMs, 0, 7200000);
-        }
-        let status: RoomData['status'] = 'playing';
-        let resultType: RoomData['resultType'] = '';
-        let resultWinner: RoomData['resultWinner'] = '';
-        let resultReason: RoomData['resultReason'] = '';
-        if (overResult) {
-          if (overResult.type === 'mate') {
-            status = 'over';
-            resultType = 'mate';
-            resultWinner = mover;
-          } else if (overResult.type === 'stalemate') {
-            status = 'over';
-            resultType = 'stalemate';
-          } else if (
-            overResult.type === 'draw' &&
-            (overResult.reason === 'r50' || overResult.reason === 'mat' || overResult.reason === 'rep')
-          ) {
-            status = 'over';
-            resultType = 'draw';
-            resultReason = overResult.reason;
+      return await withTimeoutAndAbort(
+        runTransaction(db, async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists()) return false;
+          const r = snap.data() as RoomData;
+          if (r.status !== 'playing') return false;
+          const mover = r.turn;
+          const myTurn = (mover === 'w' && r.whiteUid === u.uid) || (mover === 'b' && r.blackUid === u.uid);
+          if (!myTurn) return false;
+          if ((r.moveCount || 0) >= MAX_MOVE_COUNT) return false;
+          const nextMoves = r.movesUci ? `${r.movesUci} ${cleanUci}` : cleanUci;
+          if (nextMoves.length > MAX_MOVES_UCI_LEN) return false;
+          let clockW = r.clockW;
+          let clockB = r.clockB;
+          if (r.clockOn) {
+            const lastMs = tsToMs(r.lastMoveAt);
+            const nowMs = serverNow();
+            const rawElapsed = lastMs > 0 ? nowMs - lastMs : 0;
+            const elapsed = rawElapsed > 0 ? Math.min(rawElapsed, CLOCK_MAX_MS) : 0;
+            if (mover === 'w') clockW = applyFischerClock(clockW, elapsed, r.clockInc || 0);
+            else clockB = applyFischerClock(clockB, elapsed, r.clockInc || 0);
           }
-        }
-        tx.update(ref, {
-          movesUci: nextMoves,
-          moveCount: r.moveCount + 1,
-          turn: mover === 'w' ? 'b' : 'w',
-          clockW,
-          clockB,
-          drawBy: '',
-          tbBy: '',
-          status,
-          resultType,
-          resultWinner,
-          resultReason,
-          lastMoveAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        return true;
-      });
+          let status: RoomData['status'] = 'playing';
+          let resultType: RoomData['resultType'] = '';
+          let resultWinner: RoomData['resultWinner'] = '';
+          let resultReason: RoomData['resultReason'] = '';
+          if (overResult) {
+            if (overResult.type === 'mate') {
+              status = 'over';
+              resultType = 'mate';
+              resultWinner = mover;
+            } else if (overResult.type === 'stalemate') {
+              status = 'over';
+              resultType = 'stalemate';
+            } else if (
+              overResult.type === 'draw' &&
+              (overResult.reason === 'r50' || overResult.reason === 'mat' || overResult.reason === 'rep')
+            ) {
+              status = 'over';
+              resultType = 'draw';
+              resultReason = overResult.reason;
+            }
+          }
+          tx.update(ref, {
+            movesUci: nextMoves,
+            moveCount: r.moveCount + 1,
+            turn: mover === 'w' ? 'b' : 'w',
+            clockW,
+            clockB,
+            drawBy: '',
+            tbBy: '',
+            status,
+            resultType,
+            resultWinner,
+            resultReason,
+            lastMoveAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          return true;
+        }),
+        DEFAULT_OP_TIMEOUT_MS,
+        undefined,
+        'firestore/timeout',
+      );
     } catch (err) {
       if (isQuotaError(err)) throw err;
+      const k = classifyAuthError(err);
+      if (k === 'timeout') throw err;
       handleFirestoreError(err, OperationType.UPDATE, path);
     }
   },
@@ -631,8 +770,8 @@ export const CHESS_FB = {
           movesUci: trimmed,
           moveCount: r.moveCount - 2,
           turn: r.turn,
-          clockW: newClocks ? clampInt(newClocks.w, 0, 7200000) : r.clockW,
-          clockB: newClocks ? clampInt(newClocks.b, 0, 7200000) : r.clockB,
+          clockW: newClocks ? clampInt(newClocks.w, 0, CLOCK_MAX_MS) : r.clockW,
+          clockB: newClocks ? clampInt(newClocks.b, 0, CLOCK_MAX_MS) : r.clockB,
           tbBy: '',
           drawBy: '',
           lastMoveAt: serverTimestamp(),
@@ -682,7 +821,7 @@ export const CHESS_FB = {
         if (!snap.exists()) return;
         const r = snap.data() as RoomData;
         if (r.status !== 'over' || (r.resetSeq || 0) >= 500) return;
-        const initMs = clampInt((r.clockBase || 0) * 60000, 0, 7200000);
+        const initMs = clampInt((r.clockBase || 0) * 60000, 0, CLOCK_MAX_MS);
         tx.update(ref, {
           status: 'playing',
           whiteUid: r.blackUid,
@@ -714,7 +853,6 @@ export const CHESS_FB = {
     try {
       await deleteDoc(roomRef(clean));
     } catch (err) {
-      // ignore if already deleted by peer
       if (!String(err).includes('not-found') && !String(err).includes('permission-denied')) {
         console.warn('deleteRoom:', err);
       }
@@ -727,7 +865,6 @@ export const CHESS_FB = {
   ): Unsubscribe => {
     const clean = sanitizeRoomCode(code);
     const path = `rooms/${clean}/messages`;
-    // Query newest 50 messages descending, then reverse client-side for chronological display
     const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(50));
     return onSnapshot(
       q,
@@ -776,8 +913,8 @@ export const CHESS_FB = {
   sendMessage: async (code: string, color: 'w' | 'b', senderName: string, text: string): Promise<void> => {
     const u = requireUser();
     const clean = sanitizeRoomCode(code);
-    const cleanText = clampStr(text, 140);
-    const cleanName = clampStr(senderName, 24) || 'Player';
+    const cleanText = clampStr(text, CHAT_TEXT_MAX_LEN);
+    const cleanName = clampStr(senderName, NICK_MAX_LEN) || 'Player';
     if (!cleanText) return;
     const path = `rooms/${clean}/messages`;
     try {
@@ -801,11 +938,13 @@ declare global {
   }
 }
 
-window.CHESS_FB = CHESS_FB;
-if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-  try {
-    window.dispatchEvent(new CustomEvent('chess-fb-ready', { detail: CHESS_FB }));
-  } catch {
-    // ignore in restricted environments
+if (typeof window !== 'undefined') {
+  window.CHESS_FB = CHESS_FB;
+  if (typeof window.dispatchEvent === 'function') {
+    try {
+      window.dispatchEvent(new CustomEvent('chess-fb-ready', { detail: CHESS_FB }));
+    } catch {
+      // ignore in restricted environments
+    }
   }
 }

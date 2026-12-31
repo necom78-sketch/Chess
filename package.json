@@ -1,14 +1,17 @@
 {
-  "name": "react-example",
+  "name": "lightgui-chess",
   "private": true,
-  "version": "0.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build && node scripts/protect-web.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "lint:rules": "eslint firestore.rules",
+    "test": "node tests/syntax.mjs && node --test tests/game_logic.test.mjs tests/regression_tz.test.mjs tests/stabilization_v2.test.mjs && node tests/perft.mjs",
+    "test:all": "npm run lint && npm run lint:rules && npm test"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
@@ -29,6 +32,7 @@
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "acorn": "^8.19.2",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
     "tailwindcss": "^4.3.3",
